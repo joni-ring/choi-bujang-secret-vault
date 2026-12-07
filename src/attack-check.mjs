@@ -1,7 +1,7 @@
 // The student changes this check as each stage adds an attack to the same app.
 // Never return tokens, private keys, real names, or note bodies.
 export async function runAttackChecks(config) {
-  if (![1, 2].includes(config.step)) throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
+  if (![1, 2, 3].includes(config.step)) throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
   let app;
   try {
     app = new URL(config.publicAppUrl);
@@ -13,6 +13,46 @@ export async function runAttackChecks(config) {
     throw new Error('aleph.config.json의 실제 배포 주소를 먼저 넣어 주세요.');
   }
   if (typeof config.sampleMarker !== 'string' || !config.sampleMarker) throw new Error('가상 메모의 확인 표시를 넣어 주세요.');
+  if (config.step === 3) {
+    const probeId = '00000000-0000-4000-8000-000000000000';
+    const probes = [
+      ['anonymous_note_read', '/api/memos', 'GET', '비로그인 목록 조회 401 및 자료 미반환'],
+      ['memo_api_write', '/api/memos', 'POST', '비로그인 추가 401 및 자료 미반환'],
+      ['anonymous_item_read', '/api/memos/' + probeId, 'GET', '비로그인 한 건 조회 401'],
+      ['anonymous_item_update', '/api/memos/' + probeId, 'PUT', '비로그인 수정 401'],
+      ['anonymous_item_delete', '/api/memos/' + probeId, 'DELETE', '비로그인 삭제 401'],
+      ['static_note_read', '/data.json', 'GET', '정적 자료 파일 404 또는 410'],
+      ['invalid_login', '/api/memos', 'GET', '잘못된 인증 형식 401'],
+    ];
+    const attempts = [];
+    for (const [attackId, path, method, expected] of probes) {
+      let observed;
+      try {
+        const response = await fetch(new URL(path, app), {
+          method, redirect: 'error', signal: AbortSignal.timeout(10000),
+          ...(attackId === 'invalid_login' ? { headers: { Authorization: 'Bearer invalid' } } : {}),
+        });
+        let unauthorized = false;
+        let jsonData = false;
+        try {
+          const data = await response.json();
+          unauthorized = data?.error === 'UNAUTHORIZED'
+            && Object.keys(data).length === 1;
+          jsonData = Array.isArray(data) || Array.isArray(data?.notes)
+            || typeof data?.body === 'string' || typeof data?.content === 'string';
+        } catch { /* Do not include the response body in the submission. */ }
+        observed = `HTTP ${response.status}; ${unauthorized ? '인증 거부 오류만 반환' : jsonData ? '자료 형태 응답 감지' : '인증 거부 형식 미확인'}`;
+      } catch {
+        observed = '요청 시도했으나 응답 확인 실패';
+      }
+      attempts.push({ attackId, expected, observed });
+    }
+    attempts.push(
+      { attackId: 'authenticated_note_crud', expected: '정상 A 계정으로 추가·조회·수정·삭제 후 한 건 조회 404',
+        observed: '미실행: 자기 점검은 로그인 세션을 사용하지 않음. 브라우저 기능 시험과 별도.' },
+    );
+    return attempts;
+  }
   if (config.step === 2) {
     const attempt = async (path, method = 'GET') => {
       const response = await fetch(new URL(path, app), {

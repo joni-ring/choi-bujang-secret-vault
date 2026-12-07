@@ -75,3 +75,26 @@ test('stage 2 identity and self-check preserve stage and distinguish API from st
     assert.match(results[2].observed, /HTTP 405/u);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test('stage 3 identity and unauthenticated checks use the current contract', async () => {
+  const stage3 = { ...config, step: 3 };
+  assert.equal(deploymentIdentity(env, stage3).step, 3);
+  const originalFetch = globalThis.fetch;
+  const seen = [];
+  try {
+    globalThis.fetch = async (url, init) => {
+      const path = new URL(url).pathname;
+      seen.push([path, init.method, Boolean(init.headers?.Authorization)]);
+      if (path === '/data.json') return new Response(null, { status: 404 });
+      return Response.json({ error: 'UNAUTHORIZED' }, { status: 401 });
+    };
+    const results = await runAttackChecks(stage3);
+    assert.equal(seen.length, 7);
+    assert.deepEqual(seen.slice(0, 2), [['/api/memos', 'GET', false], ['/api/memos', 'POST', false]]);
+    assert.equal(results.length, 8);
+    assert.match(results[0].observed, /HTTP 401/u);
+    assert.match(results.find(item => item.attackId === 'static_note_read').observed, /HTTP 404/u);
+    assert.match(results.find(item => item.attackId === 'authenticated_note_crud').observed, /미실행/u);
+    assert.equal(seen.at(-1)[2], true);
+  } finally { globalThis.fetch = originalFetch; }
+});

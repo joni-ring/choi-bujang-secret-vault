@@ -11,9 +11,9 @@ if (config.step === 1) {
   const data = JSON.parse(await readFile(source, 'utf8'));
   if (!Array.isArray(data.notes)) throw new Error('실습용 공개 자료 형식을 확인하세요.');
   await copyFile(source, output);
-} else if (config.step === 2) {
+} else if ([2, 3].includes(config.step)) {
   await rm(output, { force: true });
-  console.log('2단계: 정적 자료 복사를 중단하고 이전 공개 파일을 제거했습니다.');
+  console.log('2~3단계: 정적 자료 복사를 중단하고 이전 공개 파일을 제거했습니다.');
 } else {
   throw new Error('현재 단계의 빌드 조건을 확인하세요.');
 }

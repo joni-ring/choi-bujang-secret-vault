@@ -31,3 +31,13 @@
 - Vercel의 서버 환경변수 `SUPABASE_URL`, `SUPABASE_SECRET_KEY`를 설정한 뒤 배포합니다. 비밀값은 저장소에 기록하지 않습니다.
 - 3단계 전까지 비로그인 API 조회가 허용되므로 가상 메모만 유지합니다. 이전 공개 커밋·배포·복제본 이력은 이 변경으로 삭제되지 않습니다.
 - 로컬 빌드: `npm run build -- --local`; 가상 요청 시험: `npm run test:r5`. 실제 배포 후 화면과 API 조회, 정적 파일 404/410, API POST 405를 확인합니다. 실서비스 시험 및 심판 판정은 별도입니다.
+
+## 3단계 저장점 — 진짜 로그인을 붙입니다
+
+- 기존 가상 메모를 보존하고 Supabase Auth 이메일·비밀번호 로그인 및 로그아웃 화면을 추가했습니다. 브라우저는 공식 SDK를 사용합니다.
+- 자료 API는 기존 `src/verify-login.mjs`로 인증 토큰을 검증하며 비로그인 요청은 401로 거부합니다. 발급자와 실제 허용 경로는 `aleph.config.json`에 기록했습니다.
+- 로그인한 사용자의 목록을 조회하고 가상 메모를 추가·수정·삭제합니다. 추가 시 서버가 확인한 사용자 ID를 `owner_id`에 저장합니다. 기존 DB의 `memo_id`(UUID), `owner_id` 필드를 사용합니다.
+- API 계약: `GET /api/memos` (배열), `POST /api/memos` ({id,title,body}, id 생략 가능), `GET/PUT/DELETE /api/memos/:id`. 개별 조회는 {id,title,body}, 삭제 후 조회는 404를 반환하도록 구현했습니다.
+- 개별 메모 소유자 검사는 아직 적용하지 않았습니다. 4단계에서 보완합니다. 실제 개인정보나 비밀값을 사용하지 마세요. 이전 공개 커밋·배포 이력도 삭제되지 않습니다.
+
+실행: Node.js 22 이상에서 `npm ci`, `npm run build -- --local`, `npm run test:r5`, `npm run test:package`. Vercel 배포 후 정상 로그인과 가상 메모 편집을 확인하고 비로그인 API 요청이 401인지 확인합니다. `bundle-notes.json`은 로컬에서 작성하고 `npm run bundle`로 자기 점검을 실행합니다. 심판 판정과 별개입니다.
