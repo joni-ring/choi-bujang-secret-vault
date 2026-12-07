@@ -55,3 +55,23 @@ test('first attack check reads public data.json without credentials', async () =
     globalThis.fetch = originalFetch;
   }
 });
+
+test('stage 2 identity and self-check preserve stage and distinguish API from static files', async () => {
+  const stage2 = { ...config, step: 2 };
+  assert.equal(deploymentIdentity(env, stage2).step, 2);
+  const originalFetch = globalThis.fetch;
+  const seen = [];
+  try {
+    globalThis.fetch = async (url, init) => {
+      seen.push([new URL(url).pathname, init.method]);
+      if (init.method === 'POST') return new Response(null, { status: 405 });
+      if (new URL(url).pathname === '/data.json') return new Response(null, { status: 404 });
+      return Response.json({ sampleMarker: config.sampleMarker, notes: [{ title: '가상' }] });
+    };
+    const results = await runAttackChecks(stage2);
+    assert.deepEqual(seen, [['/api/memos','GET'], ['/data.json','GET'], ['/api/memos','POST']]);
+    assert.match(results[0].observed, /HTTP 200; 확인 표시 보임/u);
+    assert.match(results[1].observed, /HTTP 404; 확인 표시 보이지 않음/u);
+    assert.match(results[2].observed, /HTTP 405/u);
+  } finally { globalThis.fetch = originalFetch; }
+});
