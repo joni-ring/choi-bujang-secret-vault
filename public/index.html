@@ -16,36 +16,152 @@
     li { border: 1px solid #51667c; border-radius: 14px; padding: 17px 19px; background: #1a2a3d; }
     strong { display: block; font-size: 18px; margin-bottom: 5px; }
     li span { color: #bfd0e5; }
+    [hidden] { display: none !important; }
+    .auth-panel { border: 1px solid #51667c; border-radius: 14px; padding: 20px; background: #1a2a3d; }
+    .auth-panel h2 { margin: 0 0 12px; font-size: 22px; }
+    form { display: grid; gap: 10px; }
+    label { color: #dbe7f4; }
+    input, button { font: inherit; box-sizing: border-box; padding: 12px; border-radius: 8px; }
+    input { background: #101a28; border: 1px solid #71849a; color: #ecf4ff; width: 100%; }
+    button { border: 1px solid #8ad8df; color: #101a28; background: #8ad8df; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: not-allowed; }
+    #auth-message { min-height: 1.5em; color: #ffe3e8; }
+    #session-state { font-weight: 700; color: #8ad8df; }
   </style>
 </head>
 <body>
   <main>
-    <div class="eyebrow">BYTE BACK · 2단계 자료 분리</div>
+    <div class="eyebrow">BYTE BACK · 3단계 준비 — 로그인 화면</div>
     <h1>점령된 자료실</h1>
     <p>자료는 학습용 DB에서 서버 API를 통해 읽습니다. 아래 기록은 모두 실습을 위해 만든 가상 자료입니다.</p>
-    <div class="notice">3단계 전까지는 로그인하지 않은 방문자도 API를 통해 가상 자료를 볼 수 있습니다. 이전 공개 커밋·배포 이력은 삭제되지 않습니다.</div>
-    <ul id="notes" aria-live="polite"><li>가상 자료를 불러오는 중입니다.</li></ul>
+    <div class="notice">로그인 화면을 먼저 추가하는 중입니다. 서버 토큰 검증 전까지는 API 주소에서 가상 자료를 직접 읽을 수 있습니다. 이전 공개 커밋·배포 이력은 삭제되지 않습니다.</div>
+    <section class="auth-panel" aria-labelledby="auth-heading">
+      <h2 id="auth-heading">자료실 로그인</h2>
+      <p id="session-state" role="status">로그인 상태 확인 중</p>
+      <form id="login-form" method="post">
+        <label for="email">이메일</label>
+        <input id="email" type="email" autocomplete="username" required disabled>
+        <label for="password">비밀번호</label>
+        <input id="password" type="password" autocomplete="current-password" required disabled>
+        <button id="login-button" type="submit" disabled>로그인</button>
+      </form>
+      <button id="logout-button" type="button" hidden disabled>로그아웃</button>
+      <p id="auth-message" role="alert"></p>
+    </section>
+    <ul id="notes" aria-live="polite" hidden></ul>
   </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
   <script type="module">
+    const form = document.querySelector('#login-form');
+    const email = document.querySelector('#email');
+    const password = document.querySelector('#password');
+    const loginButton = document.querySelector('#login-button');
+    const logoutButton = document.querySelector('#logout-button');
+    const message = document.querySelector('#auth-message');
+    const state = document.querySelector('#session-state');
     const list = document.querySelector('#notes');
-    try {
-      const response = await fetch('/api/memos', { cache: 'no-store' });
-      if (!response.ok) throw new Error('자료 API를 읽을 수 없습니다.');
-      const data = await response.json();
-      if (!Array.isArray(data.notes)) throw new Error('자료 형식이 맞지 않습니다.');
-      list.replaceChildren(...data.notes.map(note => {
-        const item = document.createElement('li');
-        const title = document.createElement('strong');
-        const content = document.createElement('span');
-        title.textContent = note.title;
-        content.textContent = note.content;
-        item.append(title, content);
-        return item;
-      }));
-    } catch (error) {
+    let sessionRevision = 0;
+    let busy = false;
+    let activeSession = null;
+    let ready = false;
+
+    function updateControls() {
+      email.disabled = password.disabled = loginButton.disabled = !ready || busy;
+      logoutButton.disabled = !ready || busy;
+    }
+    function reason(error) {
+      switch (error?.code) {
+        case 'invalid_credentials': return '이메일 또는 비밀번호가 올바르지 않습니다.';
+        case 'email_not_confirmed': return '이메일이 확인되지 않은 계정입니다.';
+        case 'over_request_rate_limit': return '로그인 요청이 너무 많습니다. 잠시 후 다시 시도하세요.';
+        case 'user_banned': return '사용할 수 없는 계정입니다.';
+        default: return error?.status === 429 ? '요청이 너무 많습니다. 잠시 후 다시 시도하세요.' : '인증 요청을 처리하지 못했습니다. 연결 및 계정 설정을 확인하세요.';
+      }
+    }
+    function showNoteMessage(value) {
       const item = document.createElement('li');
-      item.textContent = error.message;
+      item.textContent = value;
       list.replaceChildren(item);
+    }
+    async function loadNotes(revision) {
+      try {
+        const response = await fetch('/api/memos', { cache: 'no-store' });
+        if (!response.ok) throw new Error('자료 API를 읽을 수 없습니다.');
+        const data = await response.json();
+        if (!Array.isArray(data.notes)) throw new Error('자료 형식이 맞지 않습니다.');
+        if (revision !== sessionRevision || !activeSession) return;
+        list.replaceChildren(...data.notes.map(note => {
+          const item = document.createElement('li');
+          const title = document.createElement('strong');
+          const content = document.createElement('span');
+          title.textContent = note.title;
+          content.textContent = note.content;
+          item.append(title, content);
+          return item;
+        }));
+      } catch {
+        if (revision === sessionRevision && activeSession) showNoteMessage('자료를 불러올 수 없습니다.');
+      }
+    }
+    function renderSession(session) {
+      const revision = ++sessionRevision;
+      activeSession = session;
+      ready = true;
+      form.hidden = Boolean(session);
+      logoutButton.hidden = !session;
+      list.hidden = !session;
+      state.textContent = session ? '로그인 완료' : '로그아웃 상태 — 로그인해 주세요.';
+      if (session) {
+        password.value = '';
+        showNoteMessage('가상 자료를 불러오는 중입니다.');
+        void loadNotes(revision);
+      } else {
+        list.replaceChildren();
+      }
+      updateControls();
+    }
+    try {
+      const client = window.supabase.createClient(
+        'https://zhimulvownzakxxxpbbm.supabase.co',
+        'sb_publishable_qDvNbiWN-dXOz8j5cy2dfQ_3Z9niNOU'
+      );
+      client.auth.onAuthStateChange((_event, session) => renderSession(session));
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (!ready || busy || activeSession) return;
+        busy = true;
+        message.textContent = '';
+        updateControls();
+        try {
+          const credentials = { email: email.value.trim(), password: password.value };
+          password.value = '';
+          const { error } = await client.auth.signInWithPassword(credentials);
+          if (error) message.textContent = reason(error);
+        } catch (error) {
+          message.textContent = reason(error);
+        } finally {
+          busy = false;
+          updateControls();
+        }
+      });
+      logoutButton.addEventListener('click', async () => {
+        if (busy || !activeSession) return;
+        busy = true;
+        message.textContent = '';
+        updateControls();
+        try {
+          const { error } = await client.auth.signOut({ scope: 'local' });
+          if (error) message.textContent = reason(error);
+        } catch (error) {
+          message.textContent = reason(error);
+        } finally {
+          busy = false;
+          updateControls();
+        }
+      });
+    } catch {
+      state.textContent = '인증 서비스를 시작하지 못했습니다.';
+      message.textContent = '네트워크 연결을 확인하고 새로고침해 주세요.';
     }
   </script>
 </body>
