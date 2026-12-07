@@ -27,14 +27,21 @@
     button:disabled { opacity: .6; cursor: not-allowed; }
     #auth-message { min-height: 1.5em; color: #ffe3e8; }
     #session-state { font-weight: 700; color: #8ad8df; }
+    #memo-panel { margin-top: 20px; }
+    #memo-panel textarea { font: inherit; box-sizing: border-box; padding: 12px; border-radius: 8px; border: 1px solid #71849a; background: #101a28; color: #ecf4ff; width: 100%; min-height: 100px; resize: vertical; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .secondary { background: #1a2a3d; color: #ecf4ff; }
+    .danger { background: #612a35; color: #ffe3e8; border-color: #d07384; }
+    #memo-message { color: #ffe3e8; }
+    li span { white-space: pre-wrap; overflow-wrap: anywhere; }
   </style>
 </head>
 <body>
   <main>
-    <div class="eyebrow">BYTE BACK · 3단계 진행 — 서버 신원 확인</div>
+    <div class="eyebrow">BYTE BACK · 3단계 진행 — 메모 관리</div>
     <h1>점령된 자료실</h1>
     <p>자료는 학습용 DB에서 서버 API를 통해 읽습니다. 아래 기록은 모두 실습을 위해 만든 가상 자료입니다.</p>
-    <div class="notice">서버가 로그인 토큰을 검증합니다. 로그인하지 않은 요청에는 자료를 제공하지 않습니다. 소유자별 접근 제한은 4단계에서 추가합니다. 이전 공개 커밋·배포 이력은 삭제되지 않습니다.</div>
+    <div class="notice">서버가 로그인 토큰을 검증합니다. 로그인하지 않은 요청에는 자료를 제공하지 않습니다. 목록은 내 메모를 표시하지만 개별 메모의 소유권 검사는 4단계에서 추가합니다. 가상 자료만 사용하세요. 이전 공개 커밋·배포 이력은 삭제되지 않습니다.</div>
     <section class="auth-panel" aria-labelledby="auth-heading">
       <h2 id="auth-heading">자료실 로그인</h2>
       <p id="session-state" role="status">로그인 상태 확인 중</p>
@@ -48,6 +55,20 @@
       <button id="logout-button" type="button" hidden disabled>로그아웃</button>
       <p id="auth-message" role="alert"></p>
     </section>
+    <section id="memo-panel" class="auth-panel" hidden>
+      <h2 id="memo-heading">새 가상 메모 추가</h2>
+      <form id="memo-form" method="post">
+        <label for="memo-title">제목</label>
+        <input id="memo-title" maxlength="200" required disabled>
+        <label for="memo-body">내용 (가상 자료만)</label>
+        <textarea id="memo-body" maxlength="10000" disabled></textarea>
+        <div class="actions">
+          <button id="memo-save" type="submit" disabled>추가</button>
+          <button id="memo-cancel" type="button" class="secondary" hidden>수정 취소</button>
+        </div>
+      </form>
+      <p id="memo-message" role="status"></p>
+    </section>
     <ul id="notes" aria-live="polite" hidden></ul>
   </main>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
@@ -60,6 +81,16 @@
     const message = document.querySelector('#auth-message');
     const state = document.querySelector('#session-state');
     const list = document.querySelector('#notes');
+    const panel = document.querySelector('#memo-panel');
+    const memoForm = document.querySelector('#memo-form');
+    const memoHeading = document.querySelector('#memo-heading');
+    const memoTitle = document.querySelector('#memo-title');
+    const memoBody = document.querySelector('#memo-body');
+    const memoSave = document.querySelector('#memo-save');
+    const memoCancel = document.querySelector('#memo-cancel');
+    const memoMessage = document.querySelector('#memo-message');
+    let editingId = null;
+    let memoBusy = false;
     let sessionRevision = 0;
     let busy = false;
     let activeSession = null;
@@ -67,7 +98,10 @@
 
     function updateControls() {
       email.disabled = password.disabled = loginButton.disabled = !ready || busy;
-      logoutButton.disabled = !ready || busy;
+      logoutButton.disabled = !ready || busy || memoBusy;
+      const disabled = !activeSession || busy || memoBusy;
+      memoTitle.disabled = memoBody.disabled = memoSave.disabled = memoCancel.disabled = disabled;
+      list.querySelectorAll('button').forEach(button => { button.disabled = disabled; });
     }
     function reason(error) {
       switch (error?.code) {
@@ -83,37 +117,128 @@
       item.textContent = value;
       list.replaceChildren(item);
     }
+    function resetEditor() {
+      editingId = null;
+      memoForm.reset();
+      memoHeading.textContent = '새 가상 메모 추가';
+      memoSave.textContent = '추가';
+      memoCancel.hidden = true;
+    }
+    async function apiRequest(path, method = 'GET', body) {
+      const token = activeSession?.access_token;
+      if (!token) throw new Error('로그인이 필요합니다.');
+      const headers = { Authorization: `Bearer ${token}` };
+      if (body !== undefined) headers['Content-Type'] = 'application/json';
+      const response = await fetch(path, {
+        method, cache: 'no-store', headers,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      if (!response.ok) {
+        const messages = {
+          400: '제목이나 메모 형식을 확인하세요.',
+          401: '서버 인증에 실패했습니다. 다시 로그인해 주세요.',
+          404: '메모를 찾을 수 없습니다.',
+          409: '이미 존재하는 메모입니다.',
+        };
+        throw new Error(messages[response.status] || '자료 API 요청을 처리하지 못했습니다.');
+      }
+      return response.status === 204 ? null : response.json();
+    }
     async function loadNotes(revision) {
       try {
-        if (revision !== sessionRevision || !activeSession?.access_token) return;
-        const response = await fetch('/api/memos', {
-          cache: 'no-store',
-          headers: { Authorization: `Bearer ${activeSession.access_token}` },
-        });
-        if (response.status === 401) {
-          if (revision === sessionRevision && activeSession) showNoteMessage('서버 인증에 실패했습니다. 로그아웃한 뒤 다시 로그인해 주세요.');
-          return;
-        }
-        if (!response.ok) throw new Error('자료 API를 읽을 수 없습니다.');
-        const data = await response.json();
-        if (!Array.isArray(data.notes)) throw new Error('자료 형식이 맞지 않습니다.');
         if (revision !== sessionRevision || !activeSession) return;
-        list.replaceChildren(...data.notes.map(note => {
+        const notes = await apiRequest('/api/memos');
+        if (revision !== sessionRevision || !activeSession) return;
+        if (!Array.isArray(notes)) throw new Error('자료 형식이 맞지 않습니다.');
+        if (!notes.length) { showNoteMessage('등록된 가상 메모가 없습니다.'); return; }
+        list.replaceChildren(...notes.map(note => {
           const item = document.createElement('li');
           const title = document.createElement('strong');
           const content = document.createElement('span');
+          const actions = document.createElement('div');
+          actions.className = 'actions';
+          const edit = document.createElement('button');
+          edit.type = 'button';
+          edit.className = 'secondary';
+          edit.textContent = '수정';
+          edit.addEventListener('click', () => void editNote(note.id));
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.className = 'danger';
+          remove.textContent = '삭제';
+          remove.addEventListener('click', () => void deleteNote(note.id));
           title.textContent = note.title;
-          content.textContent = note.content;
-          item.append(title, content);
+          content.textContent = note.body;
+          actions.append(edit, remove);
+          item.append(title, content, actions);
           return item;
         }));
-      } catch {
-        if (revision === sessionRevision && activeSession) showNoteMessage('자료를 불러올 수 없습니다.');
+        updateControls();
+      } catch (error) {
+        if (revision === sessionRevision && activeSession) showNoteMessage(error.message || '자료를 불러올 수 없습니다.');
       }
     }
+    async function memoOperation(action) {
+      if (!activeSession || memoBusy || busy) return;
+      const revision = sessionRevision;
+      memoBusy = true;
+      memoMessage.textContent = '';
+      updateControls();
+      try {
+        await action(revision);
+      } catch (error) {
+        if (revision === sessionRevision) memoMessage.textContent = error.message || '요청 실패';
+      } finally {
+        memoBusy = false;
+        updateControls();
+      }
+    }
+    async function editNote(id) {
+      await memoOperation(async revision => {
+        const note = await apiRequest('/api/memos/' + encodeURIComponent(id));
+        if (revision !== sessionRevision) return;
+        editingId = note.id;
+        memoTitle.value = note.title;
+        memoBody.value = note.body;
+        memoHeading.textContent = '가상 메모 수정';
+        memoSave.textContent = '수정 저장';
+        memoCancel.hidden = false;
+        panel.scrollIntoView({ block: 'start' });
+      });
+    }
+    async function deleteNote(id) {
+      if (!window.confirm('이 가상 메모를 삭제할까요?')) return;
+      await memoOperation(async revision => {
+        await apiRequest('/api/memos/' + encodeURIComponent(id), 'DELETE');
+        if (revision !== sessionRevision) return;
+        if (editingId === id) resetEditor();
+        memoMessage.textContent = '삭제했습니다.';
+        await loadNotes(revision);
+      });
+    }
+    memoCancel.addEventListener('click', resetEditor);
+    memoForm.addEventListener('submit', event => {
+      event.preventDefault();
+      void memoOperation(async revision => {
+        const id = editingId;
+        const body = { title: memoTitle.value, body: memoBody.value };
+        await apiRequest(id ? '/api/memos/' + encodeURIComponent(id) : '/api/memos',
+          id ? 'PUT' : 'POST', body);
+        if (revision !== sessionRevision) return;
+        resetEditor();
+        memoMessage.textContent = id ? '수정했습니다.' : '추가했습니다.';
+        await loadNotes(revision);
+      });
+    });
     function renderSession(session) {
-      const revision = ++sessionRevision;
+      const changedUser = activeSession?.user?.id !== session?.user?.id;
+      const revision = changedUser ? ++sessionRevision : sessionRevision;
       activeSession = session;
+      if (changedUser || !session) {
+        resetEditor();
+        memoMessage.textContent = '';
+      }
+      panel.hidden = !session;
       ready = true;
       form.hidden = Boolean(session);
       logoutButton.hidden = !session;
@@ -121,8 +246,10 @@
       state.textContent = session ? '로그인 완료' : '로그아웃 상태 — 로그인해 주세요.';
       if (session) {
         password.value = '';
-        showNoteMessage('가상 자료를 불러오는 중입니다.');
-        void loadNotes(revision);
+        if (changedUser || !list.children.length) {
+          showNoteMessage('가상 자료를 불러오는 중입니다.');
+          void loadNotes(revision);
+        }
       } else {
         list.replaceChildren();
       }
