@@ -8,5 +8,16 @@
       "source": "/api/memos/:memoId",
       "destination": "/api/memos"
     }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
+      ]
+    }
   ]
 }
