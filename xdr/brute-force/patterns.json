@@ -1,0 +1,12 @@
+[
+  {
+    "name": "repeated-login-failures",
+    "condition": "짧은 시간에 같은 출발 IP와 같은 계정의 로그인 실패가 반복된다.",
+    "basis": "MITRE ATT&CK T1110.001 — 반복적인 비밀번호 추측은 연속 인증 실패를 일으킬 수 있다."
+  },
+  {
+    "name": "suspected-password-spraying",
+    "condition": "같은 출발 IP에서 짧은 시간에 여러 계정의 로그인 실패가 관측된다.",
+    "basis": "MITRE ATT&CK T1110.003 — 소수의 비밀번호 후보를 여러 계정에 대입하는 형태다."
+  }
+]

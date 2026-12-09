@@ -56,3 +56,9 @@
 - 학습 DB의 메모 테이블에서 PUBLIC, anon, authenticated의 직접 권한을 회수했습니다. 서버 역할의 CRUD 권한은 유지합니다.
 - 쿼리 없는 원본 자료 API 경로를 aleph.config.json에 기록했습니다.
 - 로컬 확인 명령은 `npm run build -- --local`, `npm run test:r5`, `npm run test:package`입니다.
+
+## 보너스 xdr-01 — 무차별 로그인 공격 탐지
+
+- Wazuh 형식의 시험 경보 28건을 읽고, 반복 로그인 실패와 비밀번호 스프레이 의심 신호를 판정합니다.
+- `npm run xdr:run -- brute-force`로 결과를 생성합니다. 시험 결과는 차단 9건, 알림 10건, 기록 9건이며 정상 대조 경보 9건 중 차단은 0건입니다.
+- `node xdr/brute-force/respond.mjs`는 만료 시각과 경보 번호가 있는 차단 후보를 만들고 알림을 기록합니다. 실제 ZTNA 차단 연결은 검증하지 않았습니다.
