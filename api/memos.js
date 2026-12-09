@@ -61,17 +61,19 @@ export default async function handler(request, response) {
 
     const endpoint = new URL('/rest/v1/memos', url);
     endpoint.searchParams.set('select', 'memo_id,title,content');
-    // Stage 3: list only the verified user's notes. Item-level owner checks
-    // are deliberately deferred to stage 4 in this fictional training app.
-    if (id !== null) endpoint.searchParams.set('memo_id', 'eq.' + id);
-    else if (method === 'GET') {
-      endpoint.searchParams.set('owner_id', 'eq.' + identity.userId);
+        endpoint.searchParams.set('owner_id', 'eq.' + identity.userId);
+    if (id !== null) {
+      endpoint.searchParams.set('memo_id', 'eq.' + id);
+    } else if (method === 'GET') {
       endpoint.searchParams.set('order', 'id.asc');
     }
+
     let payload;
     if (method === 'POST' || method === 'PUT') {
       const body = requestBody(request);
-      if (!body) return errorResponse(response, 400, 'INVALID_MEMO');
+        if (!body || Object.hasOwn(body, 'owner_id')) {
+        return errorResponse(response, 400, 'INVALID_MEMO');
+      }
       payload = { title: body.title, content: body.body };
       if (method === 'POST') {
         const createdId = body.id === undefined ? randomUUID() : body.id;
