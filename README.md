@@ -49,3 +49,10 @@
 - 학습 DB의 메모 테이블은 비로그인 역할의 권한을 회수하고, 로그인 역할에 본인 행 CRUD 정책을 적용합니다.
 - 로컬 확인은 `npm run build -- --local`, `npm run test:r5`, `npm run test:package`로 실행합니다.
 - 배포 후 A와 B가 각자 자기 메모만 읽고 추가·수정·삭제할 수 있는지 앱 화면에서 확인합니다.
+
+## 5단계 저장점 — 자료 요청을 서버 한곳으로 모읍니다
+
+- 브라우저의 메모 CRUD는 Vercel 서버 함수를 사용합니다. 기존 로그인과 서버의 소유자 검사를 유지합니다.
+- 학습 DB의 메모 테이블에서 PUBLIC, anon, authenticated의 직접 권한을 회수했습니다. 서버 역할의 CRUD 권한은 유지합니다.
+- 쿼리 없는 원본 자료 API 경로를 aleph.config.json에 기록했습니다.
+- 로컬 확인 명령은 `npm run build -- --local`, `npm run test:r5`, `npm run test:package`입니다.
