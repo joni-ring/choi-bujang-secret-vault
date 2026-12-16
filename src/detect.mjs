@@ -1,6 +1,33 @@
-// 9단계에서 학생이 채우는 탐지 함수입니다. 이 기본값은 어떤 접속도 회수하지 않습니다.
-// 반 엔진이 검증한 사건만 전달해야 하며, 브라우저가 보낸 사용자 번호는 받지 않습니다.
+const WINDOW_MS = 10 * 60 * 1000;
+const READ_LIMIT = 120;
+
+// Keep only the verified pseudonym and timestamps for this batch.
+function groupReads(events) {
+  const groups = new Map();
+  for (const event of events) {
+    if (event?.method !== 'GET') continue;
+    const subject = event.identity?.sub;
+    const at = event.at;
+    if (typeof subject !== 'string' || !subject.trim() || typeof at !== 'string') continue;
+    const time = Date.parse(at);
+    if (!Number.isFinite(time)) continue;
+    if (!groups.has(subject)) groups.set(subject, []);
+    groups.get(subject).push(time);
+  }
+  return groups;
+}
+
 export function detect(events) {
   if (!Array.isArray(events)) throw new TypeError('invalid_detection_events');
+  for (const [subject, times] of groupReads(events)) {
+    if (times.length <= READ_LIMIT) continue;
+    times.sort((a, b) => a - b);
+    // The endpoints of each consecutive set of 121 reads define its shortest window.
+    for (let end = READ_LIMIT; end < times.length; end++) {
+      if (times[end] - times[end - READ_LIMIT] <= WINDOW_MS) {
+        return { action: 'propose_revocation', reasonCode: 'burst_read', subject };
+      }
+    }
+  }
   return { action: 'observe' };
 }

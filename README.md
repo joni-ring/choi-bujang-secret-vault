@@ -85,3 +85,9 @@
 - 응답의 resourceId는 note:<id> 또는 notice:<id>입니다. 공지는 학습 DB 관리자가 docs/stage8.sql을 검토해 한 번 적용한 뒤 aleph_members에 확인된 사용자별 반과 instructor 여부를 등록해야 합니다. 1인 1반이며 강사 기본값은 false입니다. 설정 전에는 공지를 반환하지 않습니다.
 - 저장된 같은 반 강사만 서버 관리 경로 POST /api/admin/notices 및 PUT /api/admin/notices/:id로 공지를 작성·수정합니다. 강사 전용 자료를 공개하는 API는 없습니다.
 - npm run decider:test, npm run fixture:7, node --experimental-test-module-mocks --test test/zones.test.mjs test/zones-api.mjs 순서로 검사합니다. API 시험은 로그인과 DB를 대체한 가상 검사입니다. 실제 배포와 DB 권한은 별도 확인합니다.
+
+## 9단계 저장점 — 도플갱어를 찾고 권한을 거둡니다
+
+- src/detect.mjs는 한 번에 받은 사건에서 method가 GET인 항목의 at을 identity.sub별로 정렬합니다. 연속 121건의 처음과 끝이 600초 이내이면 해당 가명 사용자의 회수를 제안합니다. 정확히 120건까지는 observe입니다.
+- npm run detect:test로 정상 조회, 경계 건수, 폭주, 사용자 분리와 느린 조회를 확인합니다. 폭주 결과는 propose_revocation이며 사유는 burst_read입니다.
+- 가상 사건 연습입니다. 판정기와 기기 권한은 유지하며 운영 엔진의 사건 전달 및 실제 회수는 미실행입니다.
