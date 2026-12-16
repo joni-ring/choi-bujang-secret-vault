@@ -31,7 +31,13 @@ export default async function handler(request, response) {
   const authorization = request.headers?.authorization;
   if (typeof authorization !== 'string' || !authorization) return unauthorized(response);
   try {
-    const { identity, url, key } = await authenticate(authorization);
+    // Vercel may supply the rewritten item ID separately from the public path.
+    const item = request.query?.memoId;
+    const proofRequest = typeof item === 'string' && UUID.test(item)
+      ? { method: request.method, headers: request.headers, body: request.body, url: '/api/memos/' + item }
+      : request;
+    const { identity, url, key, blocked } = await authenticate(authorization, proofRequest);
+    if (blocked) return errorResponse(response, 403, 'DEVICE_REQUIRED');
     if (!identity?.userId) return unauthorized(response);
 
     // The Vercel rewrite supplies memoId for the /api/memos/:id route.

@@ -5,5 +5,5 @@ export default function handler(request, response) {
   if (request.method !== 'GET') return response.status(405).json({ error: 'READ_ONLY' });
   const match = /^\/api\/notes\/([^/?#]+)$/u.exec(request.url);
   if (!match) return response.status(404).json({ error: 'UNKNOWN_RESOURCE' });
-  return memos({ method: 'GET', headers: request.headers, url: '/api/memos/' + match[1] }, response);
+  return memos({ method: 'GET', headers: request.headers, signedPath: request.url, url: '/api/memos/' + match[1] }, response);
 }

@@ -115,3 +115,24 @@ notes 서비스의 고정 시험 메모 ID는 99ed3617-cf39-480c-bca5-1b0926f19a
 - 6~8단계: npm run decider:test, npm run fixture:7, node --experimental-test-module-mocks --test test/zones.test.mjs test/zones-api.mjs 순서로 등록 기기 허용, 미등록 거부, 추가 인증과 구역 분리를 확인합니다.
 - 9단계: npm run detect:test 로 120건 관찰과 121건 회수 제안을 확인합니다.
 - 운영 DB 정책 추출·SQL 적용, 배포된 B 복원, 실제 로그인·권한 회수와 심판 시험은 미실행입니다.
+
+## 11단계 저장점 — 나만의 접속 앱을 완성합니다
+
+바이트백 자료실은 기존 주소에서 실행합니다. 브라우저의 앱 설치 또는 홈 화면 추가는 선택 사항입니다. 설치만으로 기기 권한을 주지 않습니다. 오프라인 안내만 제공하며 메모와 API 응답을 서비스 워커에 저장하지 않습니다.
+
+1. 배포 전에 관리자가 학습용 Supabase SQL Editor에서 docs/stage11.sql을 검토하고 한 번 실행합니다. 기존 메모, 정책, 복원 테이블은 바뀌지 않습니다. 미설정 시 학생 자료 접근이 잠깁니다.
+2. 로그인 후 기기 승인 영역에서 승인 요청을 누릅니다. POST /api/device/status는 대기 행만 만듭니다. GET으로 15초마다 확인합니다. 승인 전에는 메모를 요청하지 않습니다.
+3. 관리자는 아래 첫 쿼리로 신청자와 64자리 요청 번호를 별도 채널에서 대조합니다. 두 번째 쿼리의 두 값을 직접 교체하여 확인한 한 건만 승인합니다. 거절·철회는 같은 소유자와 번호를 지정해 state를 denied로 변경합니다. 번호와 사용자 정보는 공유 저장소에 넣지 않습니다.
+
+```sql
+select owner_id, fingerprint, created_at, expires_at from aleph_devices.requests
+where state='pending' and expires_at > now() order by created_at desc;
+
+update aleph_devices.requests set state='approved'
+where owner_id='확인한 사용자 UUID'::uuid and fingerprint='확인한 요청 번호'
+and state='pending' and expires_at > now() returning state;
+```
+
+4. 같은 탭에서 상태 확인을 누릅니다. 승인 완료 시 본인 메모를 엽니다. 관리자 거절·만료·연결 실패 시 잠급니다. 기기 등록 판정은 기존 판정기와 같은 엄격한 참값 검사를 사용합니다.
+5. 운영 반 엔진의 승인 API가 제공되지 않아 별도 서버 등록표로 현재 탭의 키만 승인합니다. 물리 기기 인증은 미실행입니다. 추출 불가 개인키와 로그인 세션은 메모리에만 유지합니다. 신청 후 최대 한 시간 유효하며 새로고침, 새 탭, 재로그인 시 새 승인이 필요합니다. 기존 심판 전용 인증 흐름은 유지합니다.
+6. npm install 후 node --test test/device.mjs test/device-ui.test.mjs 및 npm run decider:test를 실행합니다. 격리 DB와 화면 모의 시험입니다. 실제 배포, 설치 및 관리자 승인 결과는 별도 확인합니다.
