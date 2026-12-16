@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import config from '../aleph.config.json' with { type: 'json' };
-import { createLoginVerifier } from '../src/verify-login.mjs';
+import { authenticate } from '../src/resource-auth.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
-let verifyLogin;
+
 function unauthorized(response) {
   response.setHeader('WWW-Authenticate', 'Bearer');
   return response.status(401).json({ error: 'UNAUTHORIZED' });
@@ -15,7 +14,7 @@ function memo(row) {
   if (!UUID.test(row?.memo_id ?? '') || typeof row.title !== 'string' || typeof row.content !== 'string') {
     throw new Error('Unexpected database response');
   }
-  return { id: row.memo_id, title: row.title, body: row.content };
+  return { resourceId: 'note:' + row.memo_id, id: row.memo_id, title: row.title, body: row.content };
 }
 function requestBody(request) {
   let body = request.body;
@@ -32,22 +31,19 @@ export default async function handler(request, response) {
   const authorization = request.headers?.authorization;
   if (typeof authorization !== 'string' || !authorization) return unauthorized(response);
   try {
-    const url = new URL(process.env.SUPABASE_URL || '');
-    const key = process.env.SUPABASE_SECRET_KEY;
-    if (url.protocol !== 'https:' || !/^[a-z0-9]+\.supabase\.co$/u.test(url.hostname)
-        || url.port || url.username || url.password || url.pathname !== '/' || url.search || url.hash
-        || !key || !key.startsWith('sb_secret_')) throw new Error('Invalid server configuration');
-    if (config.identityProvider.issuer !== new URL('/auth/v1', url).href) {
-      throw new Error('Login and database configuration do not match');
-    }
-    verifyLogin ??= createLoginVerifier({ config, supabaseSecretKey: key });
-    const identity = await verifyLogin(authorization);
+    const { identity, url, key } = await authenticate(authorization);
     if (!identity?.userId) return unauthorized(response);
 
     // The Vercel rewrite supplies memoId for the /api/memos/:id route.
     const requestUrl = new URL(request.url || '/api/memos', 'https://local.invalid');
+    if (!/^\/api\/memos(?:\/[^/]+)?$/u.test(requestUrl.pathname)) {
+      return errorResponse(response, 404, 'UNKNOWN_RESOURCE');
+    }
     const queryId = request.query?.memoId ?? requestUrl.searchParams.get('memoId');
     const pathMatch = /^\/api\/memos\/([^/]+)\/?$/u.exec(requestUrl.pathname);
+    if (pathMatch && queryId != null && queryId !== pathMatch[1]) {
+      return errorResponse(response, 400, 'AMBIGUOUS_RESOURCE');
+    }
     const id = pathMatch?.[1] ?? queryId ?? null;
     if (id !== null && (typeof id !== 'string' || !UUID.test(id))) {
       return errorResponse(response, 400, 'INVALID_MEMO_ID');
@@ -60,8 +56,8 @@ export default async function handler(request, response) {
     }
 
     const endpoint = new URL('/rest/v1/memos', url);
-    endpoint.searchParams.set('select', 'memo_id,title,content');
-        endpoint.searchParams.set('owner_id', 'eq.' + identity.userId);
+    endpoint.searchParams.set('select', 'owner_id,memo_id,title,content');
+    endpoint.searchParams.set('owner_id', 'eq.' + identity.userId);
     if (id !== null) {
       endpoint.searchParams.set('memo_id', 'eq.' + id);
     } else if (method === 'GET') {
@@ -71,7 +67,7 @@ export default async function handler(request, response) {
     let payload;
     if (method === 'POST' || method === 'PUT') {
       const body = requestBody(request);
-        if (!body || Object.hasOwn(body, 'owner_id')) {
+      if (!body || Object.hasOwn(body, 'owner_id') || Object.hasOwn(body, 'role')) {
         return errorResponse(response, 400, 'INVALID_MEMO');
       }
       payload = { title: body.title, content: body.body };
@@ -96,6 +92,9 @@ export default async function handler(request, response) {
     if (!result.ok) throw new Error('Database request failed');
     const rows = await result.json();
     if (!Array.isArray(rows)) throw new Error('Unexpected database response');
+    if (rows.some(row => row.owner_id !== identity.userId || (id && row.memo_id !== id.toLowerCase()))) {
+      return errorResponse(response, 404, 'MEMO_NOT_FOUND');
+    }
     if (method === 'GET' && id === null) return response.status(200).json(rows.map(memo));
     if (method === 'POST') {
       if (rows.length !== 1) throw new Error('Unexpected database response');

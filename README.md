@@ -77,3 +77,11 @@
 - 제공 예시에 맞춘 연습 기준은 judge_fixture, 00~05시, unusual 네트워크, 최근 60초 이내 risk_signal 한 건의 count 20 이상입니다. 모두 겹치면 step_up_required로 추가 확인을 요청합니다.
 - npm run fixture:7로 정상 allow와 복합 이상 step_up을 확인합니다. npm run decider:test로 미등록 deny와 가상 재확인 후 allow도 확인합니다. 재확인은 엔진의 verified가 true이고 authAgeSeconds가 0~900초인 정수일 때만 인정합니다.
 - 실제 같은 계정의 새 로그인 시각 검증과 확인 전 자료 차단은 엔진 연결이 없어 미실행입니다.
+
+## 8단계 저장점 — 자료마다 갈 수 있는 구역을 나눕니다
+
+- 엔진의 notes 서비스는 GET /notes/:id만, notices 서비스는 GET /notices 및 GET /notices/:id만 허용합니다. 외부 주소에는 /api를 붙입니다. 쿼리, 전체 메모 목록, 강사 자료, 공지 쓰기, 미등록 기기는 거부합니다. 복합 이상 접속은 추가 확인을 거칩니다.
+- 메모 ID는 판정기에서 한 경로 조각으로 처리하고 DB에서 UUID로 조회합니다. 기존 화면용 /api/memos는 본인 목록과 편집 기능을 유지합니다. 서버는 인증된 사용자로 DB 요청을 제한하고 반환된 소유자도 대조합니다.
+- 응답의 resourceId는 note:<id> 또는 notice:<id>입니다. 공지는 학습 DB 관리자가 docs/stage8.sql을 검토해 한 번 적용한 뒤 aleph_members에 확인된 사용자별 반과 instructor 여부를 등록해야 합니다. 1인 1반이며 강사 기본값은 false입니다. 설정 전에는 공지를 반환하지 않습니다.
+- 저장된 같은 반 강사만 서버 관리 경로 POST /api/admin/notices 및 PUT /api/admin/notices/:id로 공지를 작성·수정합니다. 강사 전용 자료를 공개하는 API는 없습니다.
+- npm run decider:test, npm run fixture:7, node --experimental-test-module-mocks --test test/zones.test.mjs test/zones-api.mjs 순서로 검사합니다. API 시험은 로그인과 DB를 대체한 가상 검사입니다. 실제 배포와 DB 권한은 별도 확인합니다.

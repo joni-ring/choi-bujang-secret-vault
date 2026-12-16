@@ -1,4 +1,4 @@
-export const RULE_IDS = Object.freeze(['starter.deny', 'device_registered', 'step_up_required']);
+export const RULE_IDS = Object.freeze(['starter.deny', 'device_registered', 'step_up_required', 'resource_zone']);
 
 // Only the engine's fixture carries synthetic risk signals. Never read browser headers.
 function fixtureRisk({ signals, recentEvents }) {
@@ -26,20 +26,16 @@ export async function decide(request) {
   if (request.deviceRegistered !== true) return response;
 
   const signedIn = typeof request.subjectId === 'string' && request.subjectId.trim().length > 0;
-  const readNotes = request.service === 'notes' && request.method === 'GET'
-    && typeof request.path === 'string'
-    && ((request.route === 'GET /notes' && request.path === '/notes')
-      || (request.route === 'GET /notes/:id' && /^\/notes\/[a-zA-Z0-9_-]+$/u.test(request.path)));
-
-  if (!signedIn || !readNotes) {
-    return { ...response, reasonCode: 'starter_not_ready', ruleIds: ['starter.deny'] };
+  if (!signedIn || !readableResource(request)) {
+    return { ...response, reasonCode: 'starter_not_ready', ruleIds: ['starter.deny', 'resource_zone'] };
   }
+  response.ruleIds.push('resource_zone');
   const risk = fixtureRisk(request);
   if (risk === true) {
     const { verified, authAgeSeconds } = request.stepUp ?? {};
     const checked = verified === true && Number.isInteger(authAgeSeconds)
       && authAgeSeconds >= 0 && authAgeSeconds <= 900;
-    const ruleIds = ['device_registered', 'step_up_required'];
+    const ruleIds = [...response.ruleIds, 'step_up_required'];
     if (!checked) {
       return { ...response, decision: 'step_up', reasonCode: 'step_up_required', ruleIds };
     }
@@ -47,4 +43,16 @@ export async function decide(request) {
   }
   // Unknown signals leave the existing device and route policy in effect.
   return { ...response, decision: 'allow', reasonCode: 'approved' };
+}
+
+// Engine paths omit the external /api prefix. Never treat a query as a route.
+function readableResource({ service, method, route, path, queryLength }) {
+  if (method !== 'GET' || typeof path !== 'string' || queryLength !== 0) return false;
+  if (service !== 'notes' && service !== 'notices') return false;
+  const base = '/' + service;
+  if (service === 'notices' && path === base && route === 'GET ' + base) return true;
+  if (route !== 'GET ' + base + '/:id' || !path.startsWith(base + '/')) return false;
+  const id = path.slice(base.length + 1);
+  return id.length > 0 && !/[/?#%\\\s\p{Cc}]/u.test(id)
+    && !['.', '..', 'export', 'admin'].includes(id.toLowerCase());
 }
