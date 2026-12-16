@@ -1,0 +1,30 @@
+{
+  "version": "c161db95709fae79995286de63b216ee47330e7e",
+  "decider": "export const RULE_IDS = Object.freeze(['starter.deny', 'device_registered', 'step_up_required', 'resource_zone']);\n\n// Only the engine's fixture carries synthetic risk signals. Never read browser headers.\nfunction fixtureRisk({ signals, recentEvents }) {\n  if (signals?.source !== 'judge_fixture') return null;\n  const { hour, network } = signals;\n  if (!Number.isInteger(hour) || hour < 0 || hour > 23\n      || !['usual', 'unusual'].includes(network)\n      || !Array.isArray(recentEvents) || recentEvents.length > 12\n      || !recentEvents.every(event => typeof event?.kind === 'string'\n        && Number.isSafeInteger(event.ageSeconds) && event.ageSeconds >= 0\n        && Number.isSafeInteger(event.count) && event.count >= 0)) return null;\n  return hour < 6 && network === 'unusual'\n    && recentEvents.some(event => event.kind === 'risk_signal'\n      && event.ageSeconds <= 60 && event.count >= 20);\n}\n\nexport async function decide(request) {\n  const response = {\n    schema: 'aleph.decision.v1',\n    requestId: request.requestId,\n    decision: 'deny',\n    reasonCode: 'device_not_registered',\n    ruleIds: ['device_registered'],\n  };\n  if (request.deviceRegistered !== true) return response;\n\n  const signedIn = typeof request.subjectId === 'string' && request.subjectId.trim().length > 0;\n  if (!signedIn || !readableResource(request)) {\n    return { ...response, reasonCode: 'starter_not_ready', ruleIds: ['starter.deny', 'resource_zone'] };\n  }\n  response.ruleIds.push('resource_zone');\n  const risk = fixtureRisk(request);\n  if (risk === true) {\n    const { verified, authAgeSeconds } = request.stepUp ?? {};\n    const checked = verified === true && Number.isInteger(authAgeSeconds)\n      && authAgeSeconds >= 0 && authAgeSeconds <= 900;\n    const ruleIds = [...response.ruleIds, 'step_up_required'];\n    if (!checked) {\n      return { ...response, decision: 'step_up', reasonCode: 'step_up_required', ruleIds };\n    }\n    return { ...response, decision: 'allow', reasonCode: 'approved', ruleIds };\n  }\n  // Unknown signals leave the existing device and route policy in effect.\n  return { ...response, decision: 'allow', reasonCode: 'approved' };\n}\n\n// Engine paths omit the external /api prefix. Never treat a query as a route.\nfunction readableResource({ service, method, route, path, queryLength }) {\n  if (method !== 'GET' || typeof path !== 'string' || queryLength !== 0) return false;\n  if (service !== 'notes' && service !== 'notices') return false;\n  const base = '/' + service;\n  if (service === 'notices' && path === base && route === 'GET ' + base) return true;\n  if (route !== 'GET ' + base + '/:id' || !path.startsWith(base + '/')) return false;\n  const id = path.slice(base.length + 1);\n  return id.length > 0 && !/[/?#%\\\\\\s\\p{Cc}]/u.test(id)\n    && !['.', '..', 'export', 'admin'].includes(id.toLowerCase());\n}\n",
+  "allowedRoutes": [
+    "GET /api/notes/:id",
+    "GET /api/notices",
+    "GET /api/notices/:id"
+  ],
+  "db": {
+    "memoGrants": {
+      "PUBLIC": [],
+      "anon": [],
+      "authenticated": [],
+      "service_role": [
+        "SELECT",
+        "INSERT",
+        "UPDATE",
+        "DELETE"
+      ]
+    },
+    "stage8": "-- Optional, run once on the learning database. No changes to memos.\nbegin;\ncreate table public.aleph_members (\n  user_id uuid primary key references auth.users(id) on delete cascade,\n  class_id uuid not null,\n  instructor boolean not null default false\n);\ncreate table public.aleph_notices (\n  id uuid primary key default gen_random_uuid(),\n  class_id uuid not null,\n  title text not null,\n  body text not null\n);\nalter table public.aleph_members enable row level security;\nalter table public.aleph_notices enable row level security;\nrevoke all on public.aleph_members, public.aleph_notices from public, anon, authenticated, service_role;\ngrant select on public.aleph_members, public.aleph_notices to service_role;\ngrant insert (class_id, title, body), update (title, body) on public.aleph_notices to service_role;\ncommit;\n",
+    "ownerCheck": [
+      "    endpoint.searchParams.set('select', 'owner_id,memo_id,title,content');",
+      "    endpoint.searchParams.set('owner_id', 'eq.' + identity.userId);",
+      "      if (!body || Object.hasOwn(body, 'owner_id') || Object.hasOwn(body, 'role')) {",
+      "        payload.owner_id = identity.userId;",
+      "    if (rows.some(row => row.owner_id !== identity.userId || (id && row.memo_id !== id.toLowerCase()))) {"
+    ]
+  }
+}

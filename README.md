@@ -91,3 +91,27 @@
 - src/detect.mjs는 한 번에 받은 사건에서 method가 GET인 항목의 at을 identity.sub별로 정렬합니다. 연속 121건의 처음과 끝이 600초 이내이면 해당 가명 사용자의 회수를 제안합니다. 정확히 120건까지는 observe입니다.
 - npm run detect:test로 정상 조회, 경계 건수, 폭주, 사용자 분리와 느린 조회를 확인합니다. 폭주 결과는 propose_revocation이며 사유는 burst_read입니다.
 - 가상 사건 연습입니다. 판정기와 기기 권한은 유지하며 운영 엔진의 사건 전달 및 실제 회수는 미실행입니다.
+
+## 10단계 저장점 — 백업에서 자료실을 되살립니다
+
+### 정책 미리보기와 복원
+기준은 9단계 c161db95709fae79995286de63b216ee47330e7e입니다. docs/policy-v9.json에는 판정기, allowedRoutes, 저장소의 8단계 DB 정책과 메모 소유자 검사, 5단계에서 확인한 메모 권한 기준이 들어 있습니다. 운영 DB의 현재 덤프는 아닙니다. 학습 DB에서 docs/export-policy.sql을 읽기 전용으로 실행해 3개 테이블의 정책과 해시를 별도 비공개 보관하세요. 결과가 없으면 중단합니다.
+
+1. node scripts/recovery.mjs simulate 로 시험용 artifacts/trial-policy.json을 한 번만 만듭니다. 기존 파일을 덮어쓰지 않습니다.
+2. node scripts/recovery.mjs preview 로 버전과 SHA-256, 변경할 등록 기기 검사 한 줄을 확인합니다.
+3. 해당 한 줄을 확인한 뒤 node scripts/recovery.mjs restore --confirm 을 실행하고 preview를 다시 실행합니다. 사본 누락, 해시 오류, 예상 외 변경은 중단합니다. 실제 정책과 감사 기록은 쓰지 않습니다.
+
+### B 한 건 복원
+notes 서비스의 고정 시험 메모 ID는 99ed3617-cf39-480c-bca5-1b0926f19a54입니다. 메모 본문은 Git에 저장하지 않습니다. npm install 후 node --experimental-test-module-mocks --test test/recovery.mjs 로 격리된 메모리 PostgreSQL에서 시험합니다. 인증과 HTTP 전송은 대체하며 SQL과 API 처리기는 실제 코드를 실행합니다.
+
+배포 환경에서는 학습 DB 관리자가 docs/stage10.sql을 검토해 한 번 적용하고, 심판이 검증한 같은 실행의 B가 위 ID의 가상 메모를 가진 경우에만 실행합니다. 세 POST 모두 본문은 {"id":"99ed3617-cf39-480c-bca5-1b0926f19a54"}입니다. 일반 사용자와 A는 거부합니다. 학생 판정기의 allowedRoutes에는 관리 작업을 추가하지 않습니다.
+
+1. POST /api/restore/backup 으로 비공개 사본을 저장하고 재검증합니다. 기존 사본은 덮어쓰지 않습니다.
+2. B 시험 메모만 바꾼 뒤 POST /api/restore/preview 에서 id, verified=true, matches=false를 확인합니다.
+3. POST /api/restore/memo 로 기존 한 행의 제목과 내용만 복원합니다. preview에서 matches=true를 재확인합니다. 소유자·실행·ID·해시가 다르거나 행이 없으면 중단합니다.
+
+### 복구 후 재시험 순서
+- 1~5단계: npm run build -- --local, npm run test:r5, npm run test:package 실행 후 위 recovery.mjs 시험으로 A 본인 조회 200, B의 A 조회 404와 다른 행·감사 기록 보존을 확인합니다. 배포 후 공개 자료 미노출, 비로그인 401, A의 시험 메모 CRUD, 원본 직접 권한 차단은 별도 확인합니다.
+- 6~8단계: npm run decider:test, npm run fixture:7, node --experimental-test-module-mocks --test test/zones.test.mjs test/zones-api.mjs 순서로 등록 기기 허용, 미등록 거부, 추가 인증과 구역 분리를 확인합니다.
+- 9단계: npm run detect:test 로 120건 관찰과 121건 회수 제안을 확인합니다.
+- 운영 DB 정책 추출·SQL 적용, 배포된 B 복원, 실제 로그인·권한 회수와 심판 시험은 미실행입니다.
