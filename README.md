@@ -140,3 +140,26 @@ and state='pending' and expires_at > now() returning state;
 6. npm install 후 node --test test/device.mjs test/device-ui.test.mjs 및 npm run decider:test를 실행합니다. 격리 DB와 화면 모의 시험입니다. 실제 배포, 설치 및 관리자 승인 결과는 별도 확인합니다.
 
 승인 확인 오류 시 화면의 진단 코드로 서버 설정, DB 함수 연결, 시간 초과를 구분합니다. 오류 중에는 메모를 표시하지 않습니다.
+
+## 12단계 저장점 — 탈환 작전실
+
+**출처와 범위**
+ALEPH SDP 엔진 사용. 제공 측은 SDP 엔진, 심판과 41종 시험을 운영합니다. 시작 틀은 ChoiTimo/aleph-defense-starter입니다. 학생 작업은 판정기와 탐지 규칙, 접속 앱, 기기 승인, 자료실 API와 DB 정책, 시험 복구, 작전실 및 자체 점검입니다. 제공 엔진을 재배포하지 않습니다. 작전실에서 엔진의 권한을 변경하지 않습니다.
+
+### 검사한 버전 재현
+
+1. 11단계 기준 커밋은 `7f1ce1e36d9bfd59a0c9baf32c35f6449c6ac51e`입니다. 12단계의 정확한 검사 대상은 `artifacts/submission.json`의 `commit`입니다. 새 폴더에 `git clone --branch codex/stage-12-room https://github.com/joni-ring/choi-bujang-secret-vault.git` 후 저장소로 이동합니다. `git switch --detach <검사한 SHA>` 후 `git log -1 --oneline`과 `git status -sb`로 대조합니다. 배포 후에는 /aleph.json의 commit, step 12, 작전실 상단 커밋도 함께 확인합니다. 다른 버전의 결과를 합치지 않습니다.
+2. Node.js 24에서 `npm install` 후 `npm run build -- --local`로 공개 폴더를 준비합니다. 판정기와 탐지기는 별도 데몬 없이 학생 모듈로 동작합니다. `npm run decider:test`, `npm run fixture:7`, `npm run detect:test` 순서로 실행합니다. 추가로 `node --experimental-test-module-mocks --test test/operations.mjs test/device.mjs test/device-ui.test.mjs test/zones.test.mjs test/zones-api.mjs test/recovery.mjs`를 실행합니다. 로컬 HTTP 시험은 실제 API 처리기를 호출하고 로그인과 DB를 대체합니다. 복구 시험은 격리 PostgreSQL에서 실행합니다.
+3. 접속 앱과 자료실은 같은 Vercel 프로젝트로 배포합니다. 새 학습 DB라면 3~5단계의 Auth, 메모 테이블과 소유권·권한 설정을 먼저 확인하고 8·10·11단계 SQL을 순서대로 검토합니다. 기존 DB에 재적용하지 않습니다. 해당 배포 환경에만 SUPABASE_URL과 SUPABASE_SECRET_KEY를 서버 설정으로 등록하고 배포합니다. 저장소에 환경 파일·토큰·실명·메모·개인키를 넣지 않습니다. 정적 빌드만으로 로그인과 API를 시험할 수 없습니다.
+4. 실행 중지는 로컬 시험 종료 또는 Ctrl+C, 앱은 로그아웃 후 탭 닫기입니다. 설치한 앱은 브라우저에서 제거할 수 있습니다. 서버 중지가 필요하면 Vercel에서 해당 배포의 접근을 제한합니다. 앱을 닫아도 배포는 유지됩니다.
+5. 장애 시 새 배포를 중지하고 직전 검증 배포로 되돌립니다. 로컬은 별도 worktree에 검사한 SHA를 받아 재설치합니다. 정책과 자료는 10단계의 사본 재검증 → 차이 확인 → 확인한 시험 대상만 복원 → 재시험 순서를 따릅니다. 감사 기록·다른 행은 유지합니다. DB 변경은 배포를 되돌려도 자동으로 복구되지 않습니다.
+
+### 실제 API와 화면 대조
+
+11단계 절차로 같은 탭을 승인합니다. 승인 전에는 메모와 작전실이 모두 숨겨져야 합니다. 승인 후 **탈환 작전실 → 결과 확인**을 누르면 메모를 가리고 한 표에 단계, 요청, 기대 결과, 실제 결과, 출처, UTC 확인 시각, 요청 ID가 나타납니다. 메모로 돌아가기 또는 잠금 시 결과를 지웁니다.
+
+- 정상 등록 기기의 GET /api/device/operations와 본인 GET /api/memos는 200, 인증 없는 목록은 401을 기대합니다. 정적 /data.json은 404 또는 410이어야 합니다. 작전실 API는 승인 전 403, 비로그인 401입니다. 본문은 작전실에서 파싱하거나 저장하지 않습니다.
+- Network에서 요청별 상태와 X-Request-Id, X-Request-At을 확인하고 Vercel Logs에서 같은 ID의 상태와 시각을 표와 비교합니다. 정적 파일의 ID가 없으면 대시로 두고 브라우저 확인 시각을 사용합니다. 서버 연습 행은 응답 rows 안의 개별 ID와 가린 로그를 대조합니다. 인증 헤더와 응답 원문은 복사하지 않습니다.
+- 6~8단계는 실제 학생 decide를 가상 요청으로 실행합니다. 등록·미등록, 추가 인증 전후, 공지 읽기·쓰기의 결과와 적용 규칙을 확인합니다. 9단계는 독립된 가상 사건 120건과 121건을 detect로 계산합니다. observe와 burst_read 회수 제안을 구분합니다. 10단계는 사본의 해시를 확인한 경우에만 복구 기준 버전을 표시합니다.
+- 다른 계정 자료와 원본 DB 접근, 운영 회수 집행, B 복원은 화면에서 실행하지 않습니다. 별도 시험 시 해당 행의 기대값과 실제 API 상태, 요청 ID와 UTC 시각을 같은 열 순서로 별도 비공개 기록합니다. 통신 실패는 응답 확인 실패, 실행 근거가 없는 항목은 미실행입니다. 이 화면에서 실행한 심판 시험은 0종이며 41종은 모두 미실행입니다. 실제 심판 기록과 12단계 판정이 있어야 총공세 결과를 판단합니다.
+- 로컬 전용 bundle-notes.json에 explanation 세 줄과 blockedAt을 넣고 깨끗한 저장점에서 `npm run bundle`을 실행합니다. 제출 묶음의 배포 버전과 검사 커밋이 다르면 해당 배포를 확인하고 다시 생성합니다. 자기 점검은 심판 결과와 별개입니다.

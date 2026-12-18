@@ -1,7 +1,7 @@
 // The student changes this check as each stage adds an attack to the same app.
 // Never return tokens, private keys, real names, or note bodies.
 export async function runAttackChecks(config) {
-  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(config.step)) throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
+  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(config.step)) throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
   let app;
   try {
     app = new URL(config.publicAppUrl);
@@ -13,7 +13,7 @@ export async function runAttackChecks(config) {
     throw new Error('aleph.config.json의 실제 배포 주소를 먼저 넣어 주세요.');
   }
   if (typeof config.sampleMarker !== 'string' || !config.sampleMarker) throw new Error('가상 메모의 확인 표시를 넣어 주세요.');
-  if ([3, 4, 5, 6, 7, 8, 9, 10, 11].includes(config.step)) {
+  if ([3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(config.step)) {
     const probeId = '00000000-0000-4000-8000-000000000000';
     const probes = [
       ['anonymous_note_read', '/api/memos', 'GET', '비로그인 목록 조회 401 및 자료 미반환'],
@@ -24,6 +24,10 @@ export async function runAttackChecks(config) {
       ['static_note_read', '/data.json', 'GET', '정적 자료 파일 404 또는 410'],
       ['invalid_login', '/api/memos', 'GET', '잘못된 인증 형식 401'],
     ];
+    if (config.step === 12) {
+      probes.push(['operations_locked', '/api/device/operations', 'GET', '비로그인 작전실 401'],
+        ['device_locked', '/api/device/status', 'GET', '비로그인 기기 상태 401']);
+    }
     const attempts = [];
     for (const [attackId, path, method, expected] of probes) {
       let observed;
@@ -51,6 +55,20 @@ export async function runAttackChecks(config) {
       { attackId: 'authenticated_note_crud', expected: '정상 A 계정으로 추가·조회·수정·삭제 후 한 건 조회 404',
         observed: '미실행: 자기 점검은 로그인 세션을 사용하지 않음. 브라우저 기능 시험과 별도.' },
     );
+    if (config.step === 12) {
+      let observed = '응답 확인 실패';
+      try {
+        const result = await fetch(new URL('/aleph.json',app), {
+          redirect:'error', signal:AbortSignal.timeout(10000)
+        });
+        const info = await result.json();
+        if (result.ok && Number.isInteger(info.step) && /^[a-f0-9]{40}$/.test(info.commit)) {
+          observed = '배포 단계 '+info.step+' · 커밋 '+info.commit;
+        }
+      } catch { /* No response body in the submission. */ }
+      attempts.push({attackId:'deployment_version',expected:'12단계 및 제출 커밋 일치',observed},
+        {attackId:'judge_suite',expected:'심판 41종 별도 실행',observed:'미실행 · 자기 점검에 심판 기록 없음'});
+    }
     return attempts;
   }
   if (config.step === 2) {

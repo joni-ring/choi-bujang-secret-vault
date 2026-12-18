@@ -37,6 +37,12 @@
       <button id="logout-button" type="button" hidden disabled>로그아웃</button>
       <p id="auth-message" role="alert"></p>
     </section>
+    <section id="ops" hidden>
+      <div class="row"><h2>탈환 작전실</h2><button id="inspect" type="button">결과 확인</button></div>
+      <p id="ops-message" class="hint" role="status">현재 탭에서 조회를 실행하면 결과가 표시돼요.</p>
+      <button class="secondary" id="back-to-notes" type="button" hidden>메모로 돌아가기</button>
+      <div id="evidence"></div>
+    </section>
     <section id="memo-panel" class="auth-panel" hidden>
       <h2 id="memo-heading">새 가상 메모 추가</h2>
       <form id="memo-form" method="post">
@@ -55,6 +61,7 @@
     <footer><small>오프라인에서는 자료를 열 수 없어요. 새로고침하면 다시 승인이 필요해요.</small></footer>
   </main>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
+  <script src="./operations.js"></script>
   <script type="module">
     import { newDevice } from './device.js';
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -126,6 +133,7 @@
       if (body !== undefined) headers['Content-Type'] = 'application/json';
       const response = await fetch(path, {
         method, cache: 'no-store', headers,
+        ...(path === '/api/device/operations' ? {signal:AbortSignal.timeout(20000),redirect:'error'} : {}),
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
       if (revision !== sessionRevision) throw new Error('기기 상태 변경');
@@ -138,6 +146,13 @@
           409: '이미 존재하는 메모입니다.',
         };
         throw new Error(messages[response.status] || '자료 API 요청을 처리하지 못했습니다.');
+      }
+      if (path === '/api/device/operations') {
+        const data = await response.json();
+        data.rows.unshift({label:'11 · 승인 기기 작전실',source:'GET /api/device/operations',
+          expected:'HTTP 200',actual:'HTTP '+response.status,at:response.headers.get('X-Request-At'),
+          requestId:response.headers.get('X-Request-Id')});
+        return data;
       }
       return response.status === 204 ? null : response.json();
     }
@@ -237,7 +252,44 @@
     let device;
     let checking = false;
     let timer;
+    const ops = document.querySelector('#ops');
+    const inspect = document.querySelector('#inspect');
+    const evidence = document.querySelector('#evidence');
+    const opsMessage = document.querySelector('#ops-message');
+    const backToNotes = document.querySelector('#back-to-notes');
+    backToNotes.onclick = () => {
+      if (!approved || inspect.disabled) return;
+      panel.hidden = list.hidden = false;
+      backToNotes.hidden = true;
+      evidence.replaceChildren();
+      opsMessage.textContent = '결과 확인을 누르면 현재 탭에서 점검해요.';
+    };
+    inspect.onclick = async () => {
+      if (!approved || inspect.disabled) return;
+      const revision = sessionRevision;
+      panel.hidden = list.hidden = true;
+      backToNotes.hidden = false;
+      backToNotes.disabled = inspect.disabled = true;
+      evidence.replaceChildren();
+      opsMessage.textContent = '서버 응답을 확인하고 있어요…';
+      try {
+        const data = await apiRequest('/api/device/operations');
+        if (!approved || revision !== sessionRevision) return;
+        const proof = await device.sign(activeSession.user.id,'GET','/api/memos');
+        if (!approved || revision !== sessionRevision) return;
+        const rows = await window.room.read({...proof,Authorization:'Bearer '+activeSession.access_token});
+        if (!approved || revision !== sessionRevision) return;
+        if ([401,403,503].includes(rows[0].status)) return lock('확인 필요','기기 승인을 다시 확인해 주세요.');
+        window.room.render(evidence,data,rows);
+        opsMessage.textContent = '이번 실행 기준 · '+(data.commit?.slice(0,12) || '배포 커밋 미확인');
+      } catch {
+        if (revision === sessionRevision) opsMessage.textContent = '응답 확인 실패 · 이전 결과는 지웠어요.';
+      } finally { backToNotes.disabled = inspect.disabled = false; }
+    };
     function lock(label, hint) {
+      backToNotes.hidden = ops.hidden = true;
+      evidence.replaceChildren();
+      opsMessage.textContent = '결과 확인을 누르면 현재 탭에서 점검해요.';
       sessionRevision++;
       clearTimeout(timer);
       approved = false;
@@ -292,7 +344,7 @@
           actions.hidden = fingerprint.hidden = true;
           if (!approved) {
             approved = true;
-            panel.hidden = list.hidden = false;
+            ops.hidden = panel.hidden = list.hidden = false;
             updateControls();
             void loadNotes(revision);
           }
