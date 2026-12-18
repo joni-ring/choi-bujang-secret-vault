@@ -1,0 +1,32 @@
+[
+  {
+    "name": "sql-chain",
+    "condition": "요청 인자 안에 SQL 절 결합이나 인용부 뒤 논리 비교가 있다. 수업 표기는 doc-sql-chain, doc-sql-select-chain, doc-sql-or다.",
+    "basis": "MITRE ATT&CK T1190 · 공개 앱의 입력으로 데이터베이스 조회 구문을 바꾸려는 신호다."
+  },
+  {
+    "name": "script-tag",
+    "condition": "요청 인자에 스크립트 태그 또는 doc-script-marker가 있다.",
+    "basis": "MITRE ATT&CK T1190 관련 수업 경보 · 입력값에 실행 가능한 태그를 삽입하려는 신호다."
+  },
+  {
+    "name": "path-traversal",
+    "condition": "경로나 인자에서 ../가 두 단계 이상 연속되거나 doc-up-repeat가 있다.",
+    "basis": "MITRE ATT&CK T1190 관련 수업 경보 · 공개 파일 경로의 상위 디렉터리 접근을 시도하는 신호다."
+  },
+  {
+    "name": "mixed-injection",
+    "condition": "SQL과 스크립트 표식이 함께 있거나 수업의 교차 탐지 표기 doc-mixed-marker가 있다.",
+    "basis": "T1190 수업 경보의 SQL과 스크립트 교차 시도는 두 종류의 입력 검사를 함께 요구한다."
+  },
+  {
+    "name": "command-separator",
+    "condition": "요청 인자에 수업에서 명령 구분자 시도로 명시한 doc-cmd-separator가 있다.",
+    "basis": "T1190 수업 경보에서 명령 경계를 변경하려는 시도가 확인됐다. 구두점 하나만으로 차단하지 않는다."
+  },
+  {
+    "name": "weak-web-signal",
+    "condition": "단편 표기, 단일 따옴표나 상위 경로, 또는 T1190으로 분류된 수준 5 이상 웹 경보에 명확한 반복 증거가 없다.",
+    "basis": "T1190 관련 수업 경보에는 정상 수업명과 단발 검색이 섞여 있어 알림까지만 허용한다."
+  }
+]
