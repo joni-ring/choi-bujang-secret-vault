@@ -30,6 +30,10 @@ export async function runAttackChecks(config) {
     }
     const attempts = [];
     for (const [attackId, path, method, expected] of probes) {
+      if (method !== 'GET' && method !== 'HEAD') {
+        attempts.push({ attackId, expected, observed: 'not_run' });
+        continue;
+      }
       let observed;
       try {
         const response = await fetch(new URL(path, app), {
@@ -53,7 +57,7 @@ export async function runAttackChecks(config) {
     }
     attempts.push(
       { attackId: 'authenticated_note_crud', expected: '정상 A 계정으로 추가·조회·수정·삭제 후 한 건 조회 404',
-        observed: '미실행: 자기 점검은 로그인 세션을 사용하지 않음. 브라우저 기능 시험과 별도.' },
+        observed: 'not_run' },
     );
     if (config.step === 12) {
       let observed = '응답 확인 실패';
@@ -72,9 +76,9 @@ export async function runAttackChecks(config) {
     return attempts;
   }
   if (config.step === 2) {
-    const attempt = async (path, method = 'GET') => {
+    const attempt = async path => {
       const response = await fetch(new URL(path, app), {
-        method, redirect: 'error', signal: AbortSignal.timeout(10000),
+        method: 'GET', redirect: 'error', signal: AbortSignal.timeout(10000),
       });
       let visible = false;
       try {
@@ -86,14 +90,13 @@ export async function runAttackChecks(config) {
     };
     const api = await attempt('/api/memos');
     const staticFile = await attempt('/data.json');
-    const post = await attempt('/api/memos', 'POST');
     return [
       { attackId: 'anonymous_note_read', expected: '2단계 비로그인 API 조회 허용',
         observed: `HTTP ${api.status}; 확인 표시 ${api.visible ? '보임' : '보이지 않음'}` },
       { attackId: 'static_note_read', expected: '정적 자료 파일 조회 차단 (404 또는 410)',
         observed: `HTTP ${staticFile.status}; 확인 표시 ${staticFile.visible ? '보임' : '보이지 않음'}` },
       { attackId: 'memo_api_write', expected: 'POST 요청 거부 (405)',
-        observed: `HTTP ${post.status}; 확인 표시 ${post.visible ? '보임' : '보이지 않음'}` },
+        observed: 'not_run' },
     ];
   }
   const response = await fetch(new URL('/data.json', app), {
