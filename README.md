@@ -97,9 +97,11 @@
 ### 정책 미리보기와 복원
 기준은 9단계 c161db95709fae79995286de63b216ee47330e7e입니다. docs/policy-v9.json에는 판정기, allowedRoutes, 저장소의 8단계 DB 정책과 메모 소유자 검사, 5단계에서 확인한 메모 권한 기준이 들어 있습니다. 운영 DB의 현재 덤프는 아닙니다. 학습 DB에서 docs/export-policy.sql을 읽기 전용으로 실행해 3개 테이블의 정책과 해시를 별도 비공개 보관하세요. 결과가 없으면 중단합니다.
 
-1. node scripts/recovery.mjs simulate 로 시험용 artifacts/trial-policy.json을 한 번만 만듭니다. 기존 파일을 덮어쓰지 않습니다.
-2. node scripts/recovery.mjs preview 로 버전과 SHA-256, 변경할 등록 기기 검사 한 줄을 확인합니다.
-3. 해당 한 줄을 확인한 뒤 node scripts/recovery.mjs restore --confirm 을 실행하고 preview를 다시 실행합니다. 사본 누락, 해시 오류, 예상 외 변경은 중단합니다. 실제 정책과 감사 기록은 쓰지 않습니다.
+1. `node scripts/recovery.mjs simulate`로 시험용 `artifacts/trial-policy.json`을 한 번만 만듭니다. 기존 파일은 덮어쓰지 않습니다.
+2. **복원 직전에 검증된 사본을 다시 읽어 해시를 재검증합니다.** `node scripts/recovery.mjs preview`를 실행하면 `docs/policy-v9.json`을 다시 읽고 줄바꿈을 LF로 통일한 뒤 SHA-256을 계산해 스크립트에 고정한 기준 해시와 대조합니다. **사본이 없거나 해시 검증에 실패하면 복원을 즉시 중단합니다.** 시험 정책에도 아무것도 쓰지 않습니다.
+3. **실행 전에 복원할 버전과 바뀔 항목을 확인합니다.** 복원 버전은 9단계 `c161db95709fae79995286de63b216ee47330e7e`입니다. 변경 범위는 시험 파일의 기기 등록 검사 한 줄뿐입니다. `request.deviceRegistered === false`를 `request.deviceRegistered !== true`로 되돌립니다. 다른 차이가 있으면 중단합니다.
+4. 위 확인을 마친 뒤에만 `node scripts/recovery.mjs restore --confirm`을 실행합니다. 이 명령도 복원 직전에 사본을 다시 읽고 SHA-256을 재검증합니다. 사본이 없거나 검증에 실패하면 복원하지 않습니다. 검증이 통과해야 시험 정책 한 줄을 복원합니다. 실제 운영 정책, 다른 서비스 규칙과 감사 이력은 변경하지 않습니다.
+5. 복원 후 `node scripts/recovery.mjs preview`를 다시 실행해 ‘차이 없음’을 확인합니다.
 
 ### B 한 건 복원
 notes 서비스의 고정 시험 메모 ID는 99ed3617-cf39-480c-bca5-1b0926f19a54입니다. 메모 본문은 Git에 저장하지 않습니다. npm install 후 node --experimental-test-module-mocks --test test/recovery.mjs 로 격리된 메모리 PostgreSQL에서 시험합니다. 인증과 HTTP 전송은 대체하며 SQL과 API 처리기는 실제 코드를 실행합니다.
