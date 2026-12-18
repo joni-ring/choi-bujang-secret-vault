@@ -3,48 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>BYTE BACK | 점령된 자료실</title>
-  <style>
-    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
-    body { margin: 0; min-height: 100vh; background: #101a28; color: #ecf4ff; }
-    main { max-width: 760px; margin: 0 auto; padding: 44px 22px 64px; }
-    .eyebrow { color: #8ad8df; font-size: 14px; font-weight: 700; letter-spacing: .08em; }
-    h1 { margin: 16px 0; font-size: clamp(30px, 7vw, 48px); line-height: 1.2; }
-    p { font-size: 17px; line-height: 1.7; color: #bfd0e5; }
-    .notice { margin: 26px 0; padding: 18px; border: 1px solid #d07384; border-radius: 14px; color: #ffe3e8; background: #612a3544; }
-    ul { list-style: none; display: grid; gap: 12px; padding: 0; }
-    li { border: 1px solid #51667c; border-radius: 14px; padding: 17px 19px; background: #1a2a3d; }
-    strong { display: block; font-size: 18px; margin-bottom: 5px; }
-    li span { color: #bfd0e5; }
-    [hidden] { display: none !important; }
-    .auth-panel { border: 1px solid #51667c; border-radius: 14px; padding: 20px; background: #1a2a3d; }
-    .auth-panel h2 { margin: 0 0 12px; font-size: 22px; }
-    form { display: grid; gap: 10px; }
-    label { color: #dbe7f4; }
-    input, button { font: inherit; box-sizing: border-box; padding: 12px; border-radius: 8px; }
-    input { background: #101a28; border: 1px solid #71849a; color: #ecf4ff; width: 100%; }
-    button { border: 1px solid #8ad8df; color: #101a28; background: #8ad8df; font-weight: 700; cursor: pointer; }
-    button:disabled { opacity: .6; cursor: not-allowed; }
-    #auth-message { min-height: 1.5em; color: #ffe3e8; }
-    #session-state { font-weight: 700; color: #8ad8df; }
-    #memo-panel { margin-top: 20px; }
-    #memo-panel textarea { font: inherit; box-sizing: border-box; padding: 12px; border-radius: 8px; border: 1px solid #71849a; background: #101a28; color: #ecf4ff; width: 100%; min-height: 100px; resize: vertical; }
-    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-    .secondary { background: #1a2a3d; color: #ecf4ff; }
-    .danger { background: #612a35; color: #ffe3e8; border-color: #d07384; }
-    #memo-message { color: #ffe3e8; }
-    li span { white-space: pre-wrap; overflow-wrap: anywhere; }
-  </style>
+  <title>바이트백 자료실</title>
+  <meta name="theme-color" content="#112b32">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/vault-192.png">
+  <link rel="icon" href="/vault-192.png">
+  <link rel="stylesheet" href="/app.css">
 </head>
 <body>
   <main>
-    <div class="eyebrow">BYTE BACK · 3단계 진행 — 메모 관리</div>
-    <h1>점령된 자료실</h1>
-    <p>자료는 학습용 DB에서 서버 API를 통해 읽습니다. 아래 기록은 모두 실습을 위해 만든 가상 자료입니다.</p>
-    <div class="notice">서버가 로그인 토큰을 검증합니다. 로그인하지 않은 요청에는 자료를 제공하지 않습니다. 목록은 내 메모를 표시하지만 개별 메모의 소유권 검사는 4단계에서 추가합니다. 가상 자료만 사용하세요. 이전 공개 커밋·배포 이력은 삭제되지 않습니다.</div>
+    <header><span><img width="38" height="38" alt="" src="/vault-192.png">BYTE BACK</span><button id="install" class="secondary" hidden>앱 설치</button></header>
+    <h1>바이트백 자료실</h1>
+    <p class="intro">로그인하고 기기 승인을 받으면 내 메모를 열 수 있어요.</p>
+    <section aria-labelledby="device-heading">
+      <div class="row"><h2 id="device-heading">기기 승인</h2><span role="status" id="device-state">로그인 전</span></div>
+      <p id="device-help" class="hint">앱을 설치해도 기기 승인은 별도로 필요해요.</p>
+      <p id="fingerprint" hidden></p>
+      <div class="actions" id="device-actions" hidden>
+        <button id="request-device">승인 요청</button>
+        <button class="secondary" id="check-device">상태 확인</button>
+      </div>
+    </section>
     <section class="auth-panel" aria-labelledby="auth-heading">
-      <h2 id="auth-heading">자료실 로그인</h2>
-      <p id="session-state" role="status">로그인 상태 확인 중</p>
+      <div class="row"><h2 id="auth-heading">내 계정</h2>
+      <p id="session-state" role="status">로그인 상태 확인 중</p></div>
       <form id="login-form" method="post">
         <label for="email">이메일</label>
         <input id="email" type="email" autocomplete="username" required disabled>
@@ -70,9 +52,18 @@
       <p id="memo-message" role="status"></p>
     </section>
     <ul id="notes" aria-live="polite" hidden></ul>
+    <footer><small>오프라인에서는 자료를 열 수 없어요. 새로고침하면 다시 승인이 필요해요.</small></footer>
   </main>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
   <script type="module">
+    import { newDevice } from './device.js';
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+    const install = document.querySelector('#install');
+    window.addEventListener('beforeinstallprompt', event => {
+      event.preventDefault();
+      install.hidden = false;
+      install.onclick = () => { install.hidden = true; void event.prompt(); };
+    });
     const form = document.querySelector('#login-form');
     const email = document.querySelector('#email');
     const password = document.querySelector('#password');
@@ -99,7 +90,7 @@
     function updateControls() {
       email.disabled = password.disabled = loginButton.disabled = !ready || busy;
       logoutButton.disabled = !ready || busy || memoBusy;
-      const disabled = !activeSession || busy || memoBusy;
+      const disabled = !approved || !activeSession || busy || memoBusy;
       memoTitle.disabled = memoBody.disabled = memoSave.disabled = memoCancel.disabled = disabled;
       list.querySelectorAll('button').forEach(button => { button.disabled = disabled; });
     }
@@ -125,14 +116,20 @@
       memoCancel.hidden = true;
     }
     async function apiRequest(path, method = 'GET', body) {
+      if (!approved || !navigator.onLine) throw new Error('기기 승인을 확인해 주세요.');
       const token = activeSession?.access_token;
       if (!token) throw new Error('로그인이 필요합니다.');
-      const headers = { Authorization: `Bearer ${token}` };
+      const revision = sessionRevision;
+      const proof = await device.sign(activeSession.user.id,method,path,body);
+      if (revision !== sessionRevision) throw new Error('기기 상태 변경');
+      const headers = { ...proof, Authorization: `Bearer ${token}` };
       if (body !== undefined) headers['Content-Type'] = 'application/json';
       const response = await fetch(path, {
         method, cache: 'no-store', headers,
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
+      if (revision !== sessionRevision) throw new Error('기기 상태 변경');
+      if ([401,403,503].includes(response.status)) lock('확인 필요','승인 상태를 다시 확인해 주세요.');
       if (!response.ok) {
         const messages = {
           400: '제목이나 메모 형식을 확인하세요.',
@@ -146,9 +143,9 @@
     }
     async function loadNotes(revision) {
       try {
-        if (revision !== sessionRevision || !activeSession) return;
+        if (revision !== sessionRevision || !activeSession || !approved) return;
         const notes = await apiRequest('/api/memos');
-        if (revision !== sessionRevision || !activeSession) return;
+        if (revision !== sessionRevision || !activeSession || !approved) return;
         if (!Array.isArray(notes)) throw new Error('자료 형식이 맞지 않습니다.');
         if (!notes.length) { showNoteMessage('등록된 가상 메모가 없습니다.'); return; }
         list.replaceChildren(...notes.map(note => {
@@ -179,7 +176,7 @@
       }
     }
     async function memoOperation(action) {
-      if (!activeSession || memoBusy || busy) return;
+      if (!approved || !activeSession || memoBusy || busy) return;
       const revision = sessionRevision;
       memoBusy = true;
       memoMessage.textContent = '';
@@ -230,35 +227,129 @@
         await loadNotes(revision);
       });
     });
-    function renderSession(session) {
-      const changedUser = activeSession?.user?.id !== session?.user?.id;
-      const revision = changedUser ? ++sessionRevision : sessionRevision;
-      activeSession = session;
-      if (changedUser || !session) {
-        resetEditor();
-        memoMessage.textContent = '';
-      }
-      panel.hidden = !session;
-      ready = true;
-      form.hidden = Boolean(session);
-      logoutButton.hidden = !session;
-      list.hidden = !session;
-      state.textContent = session ? '로그인 완료' : '로그아웃 상태 — 로그인해 주세요.';
-      if (session) {
-        password.value = '';
-        if (changedUser || !list.children.length) {
-          showNoteMessage('가상 자료를 불러오는 중입니다.');
-          void loadNotes(revision);
+    const badge = document.querySelector('#device-state');
+    const help = document.querySelector('#device-help');
+    const fingerprint = document.querySelector('#fingerprint');
+    const actions = document.querySelector('#device-actions');
+    const submit = document.querySelector('#request-device');
+    const check = document.querySelector('#check-device');
+    let approved = false;
+    let device;
+    let checking = false;
+    let timer;
+    function lock(label, hint) {
+      sessionRevision++;
+      clearTimeout(timer);
+      approved = false;
+      list.hidden = panel.hidden = true;
+      list.replaceChildren();
+      resetEditor();
+      memoMessage.textContent = '';
+      badge.dataset.state = 'locked';
+      badge.textContent = label;
+      help.textContent = hint;
+      actions.hidden = !activeSession || !navigator.onLine;
+      updateControls();
+    }
+    async function refresh(submitRequest = false) {
+      if (!activeSession || checking || !navigator.onLine) return;
+      checking = submit.disabled = check.disabled = true;
+      const revision = sessionRevision;
+      const path = '/api/device/status';
+      const method = submitRequest ? 'POST' : 'GET';
+      try {
+        const current = device || await newDevice();
+        if (revision !== sessionRevision) return;
+        device = current;
+        const proof = await current.sign(activeSession.user.id, method, path, submitRequest ? {} : null);
+        if (revision !== sessionRevision) return;
+        const response = await fetch(path, {method,cache:'no-store',redirect:'error',
+          signal:AbortSignal.timeout(20000),
+          ...(submitRequest ? {body:'{}'} : {}),
+          headers:{...proof, 'Content-Type':'application/json', Authorization:'Bearer ' + activeSession.access_token}});
+        if (!response.ok) {
+          const failure = await response.json().catch(() => ({}));
+          if (revision !== sessionRevision) return;
+          const hints = new Map([
+            ['AUTH_UNAVAILABLE','서버 로그인 설정을 확인해 주세요.'],
+            ['DEVICE_RPC','기기 확인 함수를 찾을 수 없어요.'],
+            ['DEVICE_DB_AUTH','기기 확인 함수의 실행 권한을 확인해 주세요.'],
+            ['DEVICE_DB','기기 등록 DB 연결을 확인해 주세요.'],
+            ['DEVICE_TIMEOUT','기기 확인 응답이 늦어요. 잠시 후 다시 시도해 주세요.'],
+            ['UNAUTHORIZED','다시 로그인해 주세요.']
+          ]);
+          const code = hints.has(failure.error) ? failure.error : 'HTTP ' + response.status;
+          return lock('확인 실패', (hints.get(code) || '서버 응답을 확인해 주세요.') + ' (' + code + ')');
         }
-      } else {
-        list.replaceChildren();
+        const result = await response.json();
+        if (revision !== sessionRevision) return;
+        if (document.hidden || !navigator.onLine) return lock('잠김','다시 확인해 주세요.');
+        const status = result.state;
+        if (status === 'approved') {
+          badge.dataset.state = 'approved';
+          badge.textContent = '승인 완료';
+          help.textContent = '서버가 현재 탭의 기기 등록을 확인했어요.';
+          actions.hidden = fingerprint.hidden = true;
+          if (!approved) {
+            approved = true;
+            panel.hidden = list.hidden = false;
+            updateControls();
+            void loadNotes(revision);
+          }
+        } else {
+          const labels = {
+            unregistered:['미등록','승인을 요청한 뒤 관리자에게 요청 번호를 확인해 주세요.'],
+            pending:['승인 대기','관리자와 아래 요청 번호를 대조해 주세요. 승인되면 자동으로 열려요.'],
+            denied:['승인 거부','관리자에게 문의해 주세요.'],
+            expired:['승인 만료','새로고침 후 다시 로그인해 주세요.']
+          };
+          lock(...(labels[status] || labels.denied));
+          submit.hidden = status !== 'unregistered';
+          fingerprint.hidden = status !== 'pending';
+          fingerprint.textContent = '요청 번호 ' + current.fingerprint;
+        }
+        clearTimeout(timer);
+        if (['approved','pending'].includes(status)) timer = setTimeout(() => refresh(),15000);
+      } catch (error) {
+        if (revision === sessionRevision) lock('연결 확인',error?.name === 'TimeoutError'
+          ? '서버 응답 대기 시간이 지났어요. (APP_TIMEOUT)' : '연결 후 상태 확인을 눌러 주세요. (APP_CONNECTION)');
+
+      } finally {
+        checking = submit.disabled = check.disabled = false;
+      }
+    }
+    function renderSession(session) {
+      const changed = activeSession?.user.id !== session?.user.id;
+      activeSession = session;
+      ready = true;
+      form.hidden = !!session;
+      logoutButton.hidden = !session;
+      state.textContent = session ? '로그인 완료' : '로그인 필요';
+      if (changed || !session) {
+        device = null;
+        fingerprint.hidden = true;
+        fingerprint.textContent = '';
+        submit.hidden = true;
+        lock(session ? '확인 중' : '로그인 전','앱을 설치해도 기기 승인은 별도로 필요해요.');
+        if (session) void refresh();
       }
       updateControls();
     }
+    submit.onclick = () => refresh(true);
+    check.onclick = () => refresh();
+    window.addEventListener('offline', () => lock('오프라인','연결 후 다시 확인해 주세요.'));
+    window.addEventListener('online', () => { actions.hidden = !activeSession; void refresh(); });
+    window.addEventListener('pagehide', () => lock('잠김','다시 확인해 주세요.'));
+    window.addEventListener('pageshow', event => { if (event.persisted) void refresh(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && approved) lock('잠김','다시 확인해 주세요.');
+      if (!document.hidden) void refresh();
+    });
     try {
       const client = window.supabase.createClient(
         'https://zhimulvownzakxxxpbbm.supabase.co',
-        'sb_publishable_qDvNbiWN-dXOz8j5cy2dfQ_3Z9niNOU'
+        'sb_publishable_qDvNbiWN-dXOz8j5cy2dfQ_3Z9niNOU',
+        { auth: { persistSession: false, detectSessionInUrl: false, autoRefreshToken: true } }
       );
       client.auth.onAuthStateChange((_event, session) => renderSession(session));
       form.addEventListener('submit', async event => {
@@ -285,6 +376,7 @@
         message.textContent = '';
         updateControls();
         try {
+          renderSession(null);
           const { error } = await client.auth.signOut({ scope: 'local' });
           if (error) message.textContent = reason(error);
         } catch (error) {

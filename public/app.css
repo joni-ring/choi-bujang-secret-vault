@@ -1,0 +1,37 @@
+:root{color-scheme:light;font-family:system-ui,sans-serif;color:#112b32;background:#f2f5f1}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body,h1,h2,p{margin:0}
+body{background:linear-gradient(#112b32 320px,transparent 320px)}
+main{width:min(740px,92%);margin:auto;padding:28px 0 68px}
+header,.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+header{color:#b3e8d7;font-weight:750;letter-spacing:.13em;font-size:13px}
+header img{vertical-align:middle;margin-right:8px;border-radius:10px}
+h1{font-size:clamp(32px,6vw,44px);letter-spacing:-.06em;color:white;margin:34px 0 8px}
+p{line-height:1.6;overflow-wrap:anywhere}
+.intro{color:#d0e0de;margin-bottom:32px}
+section,li{background:white;border:1px solid #dde6df;border-radius:20px;padding:clamp(18px,4vw,30px);margin-bottom:14px;box-shadow:0 5px 18px #112b3208}
+h2,strong{display:block;font-size:20px;letter-spacing:-.04em}
+small,.hint,li span{color:#506669;font-size:14px;line-height:1.65}
+form{display:grid;gap:10px;margin-top:20px}
+label{font-size:14px;font-weight:650}
+input,textarea,button{font:inherit;border:1px solid #bdcdca;border-radius:10px;padding:13px;min-width:0}
+input,textarea{background:#fbfcfa;width:100%;margin-bottom:6px}
+textarea{min-height:108px;resize:vertical}
+button{background:#096957;color:white;cursor:pointer;border-color:transparent;font-weight:650}
+button:disabled{opacity:.55;cursor:default}
+button:hover:not(:disabled){filter:brightness(.92)}
+.secondary{background:#e9f4ef;color:#145c50}
+.danger{background:#fff0ed;color:#a83725}
+#install{font-size:14px;padding:9px 15px}
+#device-state,#session-state{color:#126551;background:#e5f5ec;padding:5px 11px;border-radius:16px;font-size:13px;font-weight:700}
+#device-state{background:#fff4da;color:#86590f}
+#device-state[data-state=approved]{background:#e5f5ec;color:#126551}
+#device-help,#fingerprint,.actions,#logout-button,[role=alert]:not(:empty){margin-top:14px}
+#fingerprint{font:14px monospace;overflow-wrap:anywhere}
+#auth-message,#memo-message{color:#9d3823}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+ul{padding:0;list-style:none}
+li span{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
+li strong{overflow-wrap:anywhere}
+footer{text-align:center;padding:10px}

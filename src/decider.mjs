@@ -23,7 +23,7 @@ export async function decide(request) {
     reasonCode: 'device_not_registered',
     ruleIds: ['device_registered'],
   };
-  if (request.deviceRegistered !== true) return response;
+  if (!registered(request.deviceRegistered)) return response;
 
   const signedIn = typeof request.subjectId === 'string' && request.subjectId.trim().length > 0;
   if (!signedIn || !readableResource(request)) {
@@ -56,3 +56,5 @@ function readableResource({ service, method, route, path, queryLength }) {
   return id.length > 0 && !/[/?#%\\\s\p{Cc}]/u.test(id)
     && !['.', '..', 'export', 'admin'].includes(id.toLowerCase());
 }
+
+export function registered(value) { return value === true; }

@@ -14,7 +14,8 @@ export function noticeHandler(admin) {
     const auth = request.headers?.authorization;
     if (!auth) return reject(401, 'UNAUTHORIZED');
     try {
-      const { identity, key, url } = await authenticate(auth);
+      const { identity, key, url, blocked } = await authenticate(auth, request);
+      if (blocked) return reject(403, 'DEVICE_REQUIRED');
       if (!identity?.userId) return reject(401, 'UNAUTHORIZED');
       if (identity.kind !== 'student') return reject(403, 'NO_MEMBERSHIP');
       async function rows(table, params, payload) {
