@@ -1,3 +1,4 @@
+import { traceRead } from '../src/audit.mjs';
 import { randomUUID } from 'node:crypto';
 import { authenticate } from '../src/resource-auth.mjs';
 
@@ -28,6 +29,7 @@ function requestBody(request) {
 }
 export default async function handler(request, response) {
   response.setHeader('Cache-Control', 'no-store');
+  traceRead(request, response);
   const authorization = request.headers?.authorization;
   if (typeof authorization !== 'string' || !authorization) return unauthorized(response);
   try {

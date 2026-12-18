@@ -32,6 +32,7 @@ test('login and pending status fetch no memos; approval opens and offline clears
       if (opts.method === 'POST') status='pending';
       return Response.json({state:status});
     }
+    if (path==='/api/device/status?view=operations') return Response.json({rows:[]});
     reads++;
     return Response.json([]);
   };
@@ -44,6 +45,7 @@ test('login and pending status fetch no memos; approval opens and offline clears
   assert.equal(select('#device-state').textContent,'승인 대기');
   assert.equal(select('#memo-panel').hidden,true);
   assert.equal(reads,0);
+  assert.equal(select('#ops').hidden,true);
   status='error';
   await select('#check-device').onclick();
   assert.match(select('#device-help').textContent,/DEVICE_RPC/);
@@ -53,7 +55,21 @@ test('login and pending status fetch no memos; approval opens and offline clears
   for (let i=0;i<100 && reads===0;i++) await new Promise(r=>setTimeout(r,5));
   assert.equal(reads,1);
   assert.equal(select('#memo-panel').hidden,false);
+  assert.equal(select('#ops').hidden,false);
+  window.room = {
+    read:async()=>[{status:200}],
+    render:(root,data)=>root.replaceChildren(data.rows[0].actual)
+  };
+  await select('#inspect').onclick();
+  assert.equal(select('#memo-panel').hidden,true);
+  assert.equal(select('#notes').hidden,true);
+  assert.deepEqual(select('#evidence').children,['HTTP 200']);
+  select('#back-to-notes').onclick();
+  assert.equal(select('#memo-panel').hidden,false);
+  await select('#inspect').onclick();
   events.offline();
+  assert.equal(select('#ops').hidden,true);
+  assert.equal(select('#evidence').children.length,0);
   assert.equal(select('#memo-panel').hidden,true);
   assert.equal(select('#notes').children.length,0);
 });

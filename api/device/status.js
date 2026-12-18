@@ -1,6 +1,8 @@
+import operations from '../../src/operations-handler.mjs';
 import { authenticate } from '../../src/resource-auth.mjs';
 import { deviceState } from '../../src/device-check.mjs';
 export default async function handler(request,response) {
+  if (request.url === '/api/device/status?view=operations') return operations(request,response);
   response.setHeader('Cache-Control','no-store');
   if (!['GET','POST'].includes(request.method)) return response.status(405).json({error:'METHOD_NOT_ALLOWED'});
   const auth = request.headers?.authorization;

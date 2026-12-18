@@ -35,3 +35,18 @@ ul{padding:0;list-style:none}
 li span{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
 li strong{overflow-wrap:anywhere}
 footer{text-align:center;padding:10px}
+#ops .hint{margin:12px 0}
+.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:20px}
+.metrics>div{background:#112b32;color:white;border-radius:14px;padding:16px;overflow-wrap:anywhere}
+.metrics strong{margin:6px 0;color:#83f0ce;font-variant-numeric:tabular-nums}
+.metrics small{color:#d0e0de;font-size:13px}
+.records{overflow:auto;max-height:460px;margin-top:14px}
+.records table{border-spacing:0;font-size:14px;white-space:nowrap;text-align:left}
+.records caption{text-align:left;font-weight:bold;margin:8px 0}
+.records td,.records th{border-bottom:1px solid #dde6df;padding:12px 10px}
+.records th{position:sticky;top:0;background:#e9f4ef}
+.records small{display:block;font-size:12px}
+.records .match{color:#076656;font-weight:bold}
+.records .different{color:#a83725;font-weight:bold}
+.records .idle{color:#647679}
+@media(max-width:520px){.metrics{grid-template-columns:1fr}}
