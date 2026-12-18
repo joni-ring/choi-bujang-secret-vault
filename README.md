@@ -171,3 +171,14 @@ ALEPH SDP 엔진 사용. 제공 측은 SDP 엔진, 심판과 41종 시험을 운
 - 주소별 집계인 data.count가 2 이상이고 명확한 요청 표식이 있을 때만 block입니다. 한 번의 표식이나 애매한 학습 경보는 alert, 신호가 없는 일반 조회는 record입니다. 예제에서 차단 8건, 알림 9건, 기록 9건입니다. 설명을 기준으로 분류한 정상 대조군 9건 중 차단은 0건입니다. 공식 정답은 제공되지 않습니다.
 - `node xdr/web-injection/respond.mjs`로 경보 시각순 격리 재생을 합니다. 알림과 차단 내역은 xdr/alerts.log에 한 줄씩 추가합니다. 로그에는 주소·계정·요청 원문이 없습니다. `node --test test/web-injection.test.mjs`로 정상 통과, 기존 거부·추가 확인 유지, 차단과 만료를 확인합니다.
 - 서버가 createGuard()로 만든 같은 인스턴스에서 await guard.respond(alert) 후 await guard.check(request, trustedPeer)를 호출합니다. 신뢰하는 수집기가 확인한 단일 주소별 반복 집계와 게이트웨이가 확인한 주소만 사용합니다. 클라이언트 헤더를 전달하지 않습니다. 최종 decision과 원래 판정 base, 적용된 rule을 구분합니다. 주소별 거부 규칙은 경보 번호를 포함하고 사건 시각부터 15분간 메모리에만 유지됩니다. 기존 판정기와 엔진 계약은 변경하지 않았습니다. 운영 경보 수집 및 실제 게이트웨이 집행은 미연결입니다.
+
+## 보너스 xdr-03 저장점 — 알려진 취약점 악용을 잡아 냅니다
+
+학생 모듈 `xdr/known-cve/decide.mjs`는 경보 하나만 읽는다. [CVE-2021-44228](https://nvd.nist.gov/vuln/detail/CVE-2021-44228)과 [MITRE ATT&CK T1190](https://attack.mitre.org/techniques/T1190/)을 참고했다. 머리글이나 쿼리 값의 완전한 원격 조회 표기만 차단 후보로 삼는다. 점검 도구 흔적이나 관련 단편은 알림으로 남긴다. 수업용 기준은 0.85 이상 차단, 0.5 이상 알림, 그 미만 기록이다.
+
+1. `node xdr/known-cve/read-alerts.mjs`로 허용한 다섯 필드만 확인한다. 비공개 값은 출력하지 않는다.
+2. `npm run xdr:run -- known-cve`로 result.json을 갱신한다. 경보 설명으로 분류한 정상 대조군은 공식 정답과 별개다.
+3. `node xdr/known-cve/respond.mjs`로 경보 시각에 맞춰 격리 재생한다. 알림과 차단은 xdr/alerts.log에 원문 없이 한 줄씩 추가된다.
+4. `node --test test/known-cve.test.mjs`로 정상 허용, 차단 범위, 만료 및 기존 판정 보존을 확인한다.
+
+실시간 연결 시 같은 createGuard 인스턴스에서 respond(alert) 후 check(request, trustedPeer, trustedAlertId)를 호출한다. 신뢰한 게이트웨이가 확인한 주소와 경보 번호가 모두 일치할 때만 기존 판정에 거부를 추가한다. 경보 시각부터 15분간 메모리에 유지하며 프로세스 종료 시 사라진다. 실습은 로컬 판정기를 사용하며 운영 ALEPH SDP 엔진에 규칙을 전송하지 않는다.
