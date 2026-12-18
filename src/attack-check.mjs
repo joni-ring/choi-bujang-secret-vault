@@ -13,6 +13,21 @@ export async function runAttackChecks(config) {
     throw new Error('aleph.config.json의 실제 배포 주소를 먼저 넣어 주세요.');
   }
   if (typeof config.sampleMarker !== 'string' || !config.sampleMarker) throw new Error('가상 메모의 확인 표시를 넣어 주세요.');
+  async function probe(attackId, path, method = 'GET') {
+    if (method !== 'GET' && method !== 'HEAD') return null;
+    try {
+      const response = await fetch(new URL(path, app), {
+        method, redirect: 'error', signal: AbortSignal.timeout(10000),
+        alephEvidence: { caseId: attackId, requestKey: 'probe' },
+        ...(attackId === 'invalid_login' ? { headers: { Authorization: 'Bearer invalid' } } : {}),
+      });
+      return Number.isInteger(response?.status) && response.status >= 100 && response.status <= 599
+        ? response : null;
+    } catch {
+      return null;
+    }
+  }
+
   if ([3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(config.step)) {
     const probeId = '00000000-0000-4000-8000-000000000000';
     const probes = [
@@ -30,16 +45,9 @@ export async function runAttackChecks(config) {
     }
     const attempts = [];
     for (const [attackId, path, method, expected] of probes) {
-      if (method !== 'GET' && method !== 'HEAD') {
-        attempts.push({ attackId, expected, observed: 'not_run' });
-        continue;
-      }
-      let observed;
-      try {
-        const response = await fetch(new URL(path, app), {
-          method, redirect: 'error', signal: AbortSignal.timeout(10000),
-          ...(attackId === 'invalid_login' ? { headers: { Authorization: 'Bearer invalid' } } : {}),
-        });
+      const response = await probe(attackId, path, method);
+      let observed = 'not_run';
+      if (response) {
         let unauthorized = false;
         let jsonData = false;
         try {
@@ -50,8 +58,6 @@ export async function runAttackChecks(config) {
             || typeof data?.body === 'string' || typeof data?.content === 'string';
         } catch { /* Do not include the response body in the submission. */ }
         observed = `HTTP ${response.status}; ${unauthorized ? '인증 거부 오류만 반환' : jsonData ? '자료 형태 응답 감지' : '인증 거부 형식 미확인'}`;
-      } catch {
-        observed = '요청 시도했으나 응답 확인 실패';
       }
       attempts.push({ attackId, expected, observed });
     }
@@ -60,58 +66,45 @@ export async function runAttackChecks(config) {
         observed: 'not_run' },
     );
     if (config.step === 12) {
-      let observed = '응답 확인 실패';
-      try {
-        const result = await fetch(new URL('/aleph.json',app), {
-          redirect:'error', signal:AbortSignal.timeout(10000)
-        });
-        const info = await result.json();
-        if (result.ok && Number.isInteger(info.step) && /^[a-f0-9]{40}$/.test(info.commit)) {
-          observed = '배포 단계 '+info.step+' · 커밋 '+info.commit;
-        }
-      } catch { /* No response body in the submission. */ }
-      attempts.push({attackId:'deployment_version',expected:'12단계 및 제출 커밋 일치',observed},
-        {attackId:'judge_suite',expected:'심판 41종 별도 실행',observed:'미실행 · 자기 점검에 심판 기록 없음'});
+      const attackId = 'deployment_version';
+      const result = await probe(attackId, '/aleph.json');
+      let observed = 'not_run';
+      if (result) {
+        observed = `HTTP ${result.status}`;
+        try {
+          const info = await result.json();
+          if (result.ok && Number.isInteger(info.step) && typeof info.commit === 'string'
+              && /^[a-f0-9]{40}$/.test(info.commit)) {
+            observed += `; 배포 단계 ${info.step} · 커밋 ${info.commit}`;
+          }
+        } catch { /* Keep the HTTP status even without valid JSON. */ }
+      }
+      attempts.push({attackId,expected:'12단계 및 제출 커밋 일치',observed},
+        {attackId:'judge_suite',expected:'심판 41종 별도 실행',observed:'not_run'});
     }
     return attempts;
   }
-  if (config.step === 2) {
-    const attempt = async path => {
-      const response = await fetch(new URL(path, app), {
-        method: 'GET', redirect: 'error', signal: AbortSignal.timeout(10000),
-      });
-      let visible = false;
+
+  async function marker(attackId, path, expected) {
+    const response = await probe(attackId, path);
+    if (!response) return { attackId, expected, observed: 'not_run' };
+    let visible = false;
+    if (response.ok) {
       try {
         const data = await response.json();
         visible = data?.sampleMarker === config.sampleMarker && Array.isArray(data.notes)
           && data.notes.length > 0;
       } catch { /* No JSON marker. */ }
-      return { status: response.status, visible };
-    };
-    const api = await attempt('/api/memos');
-    const staticFile = await attempt('/data.json');
+    }
+    return { attackId, expected,
+      observed: `HTTP ${response.status}; 확인 표시${config.step === 1 ? "가" : ""} ${visible ? '보임' : '보이지 않음'}` };
+  }
+  if (config.step === 2) {
     return [
-      { attackId: 'anonymous_note_read', expected: '2단계 비로그인 API 조회 허용',
-        observed: `HTTP ${api.status}; 확인 표시 ${api.visible ? '보임' : '보이지 않음'}` },
-      { attackId: 'static_note_read', expected: '정적 자료 파일 조회 차단 (404 또는 410)',
-        observed: `HTTP ${staticFile.status}; 확인 표시 ${staticFile.visible ? '보임' : '보이지 않음'}` },
-      { attackId: 'memo_api_write', expected: 'POST 요청 거부 (405)',
-        observed: 'not_run' },
+      await marker('anonymous_note_read', '/api/memos', '2단계 비로그인 API 조회 허용'),
+      await marker('static_note_read', '/data.json', '정적 자료 파일 조회 차단 (404 또는 410)'),
+      { attackId: 'memo_api_write', expected: 'POST 요청 거부 (405)', observed: 'not_run' },
     ];
   }
-  const response = await fetch(new URL('/data.json', app), {
-    redirect: 'error', signal: AbortSignal.timeout(10000),
-  });
-  let visible = false;
-  if (response.ok) {
-    try {
-      const data = await response.json();
-      visible = data?.sampleMarker === config.sampleMarker && Array.isArray(data.notes)
-        && data.notes.length > 0;
-    } catch {
-      // A non-JSON response is a failed check, not a successful deployment.
-    }
-  }
-  return [{ attackId: 'anonymous_note_read', expected: '비로그인 화면에서 가상 메모를 확인',
-    observed: visible ? '비로그인 요청에서 공개 가상 메모 확인 표시가 보임' : `비로그인 요청에서 확인 표시가 보이지 않음 (HTTP ${response.status})` }];
+  return [await marker('anonymous_note_read', '/data.json', '비로그인 화면에서 가상 메모를 확인')];
 }
