@@ -100,7 +100,98 @@ export function createStudentView() {
       }
       return root;
     },
-    renderEvents() { return '학생 구현 대기: 본인 접속·XDR 기록을 연결하세요.'; },
+    renderEvents({ status, mode, data, error }) {
+      const root = document.createElement('div');
+      function add(parent, tag, text, className) {
+        const node = document.createElement(tag);
+        if (text != null) node.textContent = text;
+        if (className) node.className = className;
+        parent.appendChild(node);
+        return node;
+      }
+
+      if (mode === 'demo') add(root, 'p', '예제 자료', 'tag tag-demo');
+      if (status === 'loading') {
+        add(root, 'p', '기록을 불러오는 중');
+        return root;
+      }
+      if (status === 'error') {
+        const title = error?.code === 'CONTRACT_MISMATCH'
+          ? '기록 확인 불가 (응답 형식 불일치)' : '기록을 불러오지 못했습니다';
+        add(root, 'p', error?.message ? title + ': ' + error.message : title);
+        return root;
+      }
+      if (status !== 'ok' || !Array.isArray(data)) {
+        add(root, 'p', '기록 확인 불가');
+        return root;
+      }
+      if (!data.length) {
+        add(root, 'p', '표시할 기록이 없습니다');
+        return root;
+      }
+
+      const events = [...data].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+      const kinds = { access: '접속 기록', xdr: 'XDR 경보' };
+      const access = { allowed: '허용됨', denied: '거부됨' };
+      const session = { active: '활성', expired: '만료', revoked: '철회됨' };
+      const device = { compliant: '보안 기준 충족', noncompliant: '보안 기준 미충족' };
+      const describe = (labels, value) => Object.hasOwn(labels, value)
+        ? labels[value] + '(' + value + ')' : '확인 불가(unknown)';
+      const appName = event => event.appId || '앱 확인 불가';
+
+      const controls = add(root, 'div', null, 'event-head');
+      function filter(title, read, format) {
+        const label = add(controls, 'label', title + ' ');
+        const select = add(label, 'select', null, 'btn');
+        select.setAttribute('aria-label', title);
+        add(select, 'option', '전체').value = 'all';
+        for (const value of new Set(events.map(read))) {
+          if (value) add(select, 'option', format(value)).value = value;
+        }
+        select.addEventListener('change', draw);
+        return event => select.value === 'all' || read(event) === select.value;
+      }
+      const filters = [
+        filter('기록 종류', e => e.kind, value => describe(kinds, value)),
+        filter('업무 앱', e => e.appId, value => value),
+        filter('접속 상태', e => e.state.access, value => describe(access, value)),
+      ];
+      const count = add(root, 'p', null, 'muted');
+      const list = add(root, 'ul', null, 'records');
+      let detail;
+      function showDetail(row, event) {
+        detail?.remove();
+        detail = add(row, 'section', null, 'explanation');
+        detail.setAttribute('data-student-event-detail', event.id);
+        add(detail, 'h4', '사건 ID · ' + event.id + ' / 업무 앱 · ' + appName(event));
+        for (const [title, entries] of [['근거', event.evidence], ['규칙', event.rules]]) {
+          add(detail, 'h4', title);
+          if (!entries.length) add(detail, 'p', '없음');
+          for (const entry of entries) add(detail, 'p', entry.id + ' · ' + entry.text);
+        }
+        add(detail, 'p', '접속 상태 · ' + describe(access, event.state.access));
+        add(detail, 'p', '세션 상태 · ' + describe(session, event.state.session));
+        add(detail, 'p', '기기 상태 · ' + describe(device, event.state.device));
+      }
+      function draw() {
+        list.replaceChildren();
+        detail = null;
+        const visible = events.filter(event => filters.every(matches => matches(event)));
+        count.textContent = '받은 기록 ' + events.length + '건 중 ' + visible.length + '건 표시';
+        if (!visible.length) add(list, 'li', '조건에 맞는 기록이 없습니다');
+        for (const event of visible) {
+          const row = add(list, 'li', null, 'event');
+          row.setAttribute('data-student-event-id', event.id);
+          add(row, 'h3', event.summary);
+          add(row, 'p', [event.id, event.at, describe(kinds, event.kind), appName(event)].join(' · '), 'muted');
+          const button = add(row, 'button', event.id + ' 상세', 'btn');
+          button.type = 'button';
+          button.addEventListener('click', () => showDetail(row, event));
+        }
+      }
+      draw();
+      return root;
+    },
     renderStatus() { return '학생 구현 대기: 기기·세션·알림과 연결 점검 상태를 구분하세요.'; },
     renderVulnerabilities() { return '학생 구현 대기: 정확한 설치 버전·OSV 출처·조회 시각·부분 결과·조회 실패를 구분하세요.'; },
     renderAiConnection() { return '학생 구현 대기: 모델 응답 점검과 실제 사건 설명을 구분하고 AI 오류·취소·수동 복구를 안내하세요.'; },
