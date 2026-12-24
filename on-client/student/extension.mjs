@@ -172,6 +172,14 @@ export function createStudentView() {
         add(detail, 'p', '접속 상태 · ' + describe(access, event.state.access));
         add(detail, 'p', '세션 상태 · ' + describe(session, event.state.session));
         add(detail, 'p', '기기 상태 · ' + describe(device, event.state.device));
+        if (event.supportedActions?.length) {
+          add(detail, 'p', '아직 지원하지 않는 조치입니다. 조치 실행 연결은 준비 중입니다.');
+          for (const action of event.supportedActions) {
+            const button = add(detail, 'button', action + ' 미지원', 'btn');
+            button.type = 'button';
+            button.disabled = true;
+          }
+        }
       }
       function draw() {
         list.replaceChildren();
@@ -192,7 +200,107 @@ export function createStudentView() {
       draw();
       return root;
     },
-    renderStatus() { return '학생 구현 대기: 기기·세션·알림과 연결 점검 상태를 구분하세요.'; },
+    renderStatus({ devices, sessions, notifications, diagnostics, mode }) {
+      const root = document.createElement('div');
+      function add(parent, tag, text, className) {
+        const node = document.createElement(tag);
+        if (text != null) node.textContent = text;
+        if (className) node.className = className;
+        parent.appendChild(node);
+        return node;
+      }
+      if (mode === 'demo') add(root, 'p', '예제 자료', 'tag tag-demo');
+
+      function ready(group, resource, name, retry) {
+        if (resource?.status === 'ok') return true;
+        if (resource?.status === 'loading') {
+          add(group, 'p', name + ' 불러오는 중');
+        } else {
+          const error = resource?.error;
+          const reason = /(^|_)TIMEOUT$/.test(error?.code) ? '시간 초과 · '
+            : error?.code === 'CONTRACT_MISMATCH' ? '확인 불가 (응답 형식 불일치) · ' : '';
+          add(group, 'p', reason + name + '를 불러오지 못했습니다' +
+            (error?.message ? ': ' + error.message : ''));
+          add(group, 'p', retry);
+        }
+        return false;
+      }
+
+      const retry = '다시 시도하려면 위쪽 ‘다시 불러오기’ 버튼을 직접 누르세요.';
+      const groups = add(root, 'div', null, 'grid-2');
+      function list(title, resource, empty, identify, labels) {
+        const section = add(groups, 'section', null, 'event');
+        add(section, 'h3', title);
+        if (!ready(section, resource, title + ' 정보', retry)) return;
+        if (!Array.isArray(resource.data)) {
+          add(section, 'p', '확인 불가. ' + retry);
+        } else if (!resource.data.length) {
+          add(section, 'p', empty);
+        } else {
+          const ul = add(section, 'ul');
+          for (const item of resource.data) {
+            const status = Object.hasOwn(labels, item.status)
+              ? labels[item.status] + '(' + item.status + ')' : '확인 불가(unknown)';
+            add(ul, 'li', identify(item) + ' · ' + status);
+          }
+        }
+      }
+      list('등록 기기', devices, '등록된 기기가 없습니다.', item => item.label || item.id,
+        { compliant: '보안 기준 충족', noncompliant: '보안 기준 미충족' });
+      list('세션', sessions, '현재 연결이 없습니다.', item => item.id,
+        { active: '활성', expired: '만료', revoked: '철회됨' });
+      add(groups.lastElementChild, 'p', '세션은 현재 검증된 연결 한 개만 조회합니다.', 'muted');
+
+      add(root, 'h3', '알림');
+      if (!notifications.length) {
+        add(root, 'p', '주의할 알림이 없습니다.');
+      } else {
+        const alerts = add(root, 'ul');
+        for (const { resource, code, message } of notifications) {
+          add(alerts, 'li', [resource, code, message].join(' · '));
+        }
+      }
+
+      const help = add(root, 'section', null, 'event');
+      add(help, 'h3', '도움정보');
+      const loadHelp = '아래 ‘도움정보 불러오기’ 버튼을 직접 누르세요.';
+      let copyText = '';
+      if (!diagnostics || diagnostics.status === 'idle') {
+        add(help, 'p', loadHelp);
+      } else if (ready(help, diagnostics, '도움정보', '다시 시도하려면 ' + loadHelp)) {
+        const info = diagnostics.data;
+        // 표시와 복사에 같은 여섯 필드만 사용한다. 중첩 객체는 변환하지 않는다.
+        const fields = [
+          ['requestId', info?.requestId], ['component', info?.component],
+          ['version', info?.version], ['checkedAt', info?.checkedAt],
+          ['engine.mode', info?.engine?.mode], ['engine.code', info?.engine?.code],
+        ];
+        const values = add(help, 'dl', null, 'kv');
+        const lines = [];
+        for (const [key, value] of fields) {
+          const valid = typeof value === 'string' && /^[a-zA-Z0-9._:+-]{1,128}$/.test(value)
+            && !/^(?:sk-|github_pat_|ghp_|sb_secret_|eyJ.*\.)/i.test(value);
+          add(values, 'dt', key);
+          add(values, 'dd', valid ? value : '확인 불가');
+          if (valid) lines.push(key + ': ' + value);
+        }
+        copyText = lines.join('\n');
+      }
+      add(help, 'p', '도움 요청에 사용할 진단 정보만 복사합니다.');
+      const copy = add(help, 'button', '도움정보 복사', 'btn');
+      copy.type = 'button';
+      copy.disabled = !copyText;
+      const feedback = add(help, 'p');
+      copy.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(copyText);
+          feedback.textContent = '도움정보를 복사했습니다.';
+        } catch {
+          feedback.textContent = '복사하지 못했습니다. 위 진단 정보를 직접 선택해 복사하세요.';
+        }
+      });
+      return root;
+    },
     renderVulnerabilities() { return '학생 구현 대기: 정확한 설치 버전·OSV 출처·조회 시각·부분 결과·조회 실패를 구분하세요.'; },
     renderAiConnection() { return '학생 구현 대기: 모델 응답 점검과 실제 사건 설명을 구분하고 AI 오류·취소·수동 복구를 안내하세요.'; },
     renderExplanation() { return '학생 구현 대기: 선택한 사건의 근거·규칙·현재 상태와 AI 설명을 연결하세요. 제안은 자동 실행하지 않습니다.'; },
