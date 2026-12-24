@@ -302,8 +302,95 @@ export function createStudentView() {
       return root;
     },
     renderVulnerabilities() { return '학생 구현 대기: 정확한 설치 버전·OSV 출처·조회 시각·부분 결과·조회 실패를 구분하세요.'; },
-    renderAiConnection() { return '학생 구현 대기: 모델 응답 점검과 실제 사건 설명을 구분하고 AI 오류·취소·수동 복구를 안내하세요.'; },
-    renderExplanation() { return '학생 구현 대기: 선택한 사건의 근거·규칙·현재 상태와 AI 설명을 연결하세요. 제안은 자동 실행하지 않습니다.'; },
+    renderAiConnection({ status, mode, data, error, checkedAt, explanationAccepted }) {
+      const root = document.createElement('div');
+      function line(text, tag = 'p') {
+        const node = document.createElement(tag);
+        node.textContent = text;
+        root.appendChild(node);
+      }
+      if (status === 'idle') {
+        line('AI 연결 점검 전');
+      } else if (status === 'loading') {
+        line('AI 연결 점검 중');
+      } else if (status === 'error') {
+        line(aiFailureText(error));
+        const code = error?.code || '';
+        if (code === 'ON_AI_LOGIN_REQUIRED') {
+          line('보호 현황에서 ‘계정 연결 시작’을 누르고 포털 계정 연결을 완료하세요.');
+        } else if (code === 'ON_AI_PROVISIONING_PENDING') {
+          line('앱 권한 준비 중입니다. 이미 승인했다면 ‘상태 다시 확인’을 누르세요. 계속 대기 중이면 담당자에게 계정 연결과 앱 권한 확인을 요청하세요.');
+        } else if (code === 'NATIVE_HOST_DISABLED') {
+          line('앱을 종료한 뒤 start-alekov.ps1 실행 도구로 다시 켜세요.');
+        } else if (/CANCELLED$/.test(code)) {
+          line('점검이 취소됐습니다. 이전 결과는 현재 결과가 아닙니다.');
+        } else if (/TIMEOUT$/.test(code)) {
+          line('시간 초과입니다. 잠시 후 다시 점검하세요.');
+        } else if (/NETWORK_ERROR|LOGIN_UNAVAILABLE/.test(code)) {
+          line('네트워크 연결을 확인하고 잠시 후 다시 점검하세요.');
+        } else if (code === 'WB_CLCO_RATE_LIMITED') {
+          line('요청 제한이 풀릴 때까지 기다린 뒤 다시 점검하세요.');
+        } else if (/LOGIN_EXPIRED|LOGIN_REJECTED|AUTH_REQUIRED/.test(code)) {
+          line('인증 실패입니다. 포털 계정을 다시 연결하고 문제가 계속되면 담당자에게 문의하세요.');
+        } else if (code === 'WB_CLCO_ACCESS_BLOCKED') {
+          line('접근 제한입니다. 담당자에게 앱 이용 권한을 확인하세요.');
+        } else if (/BUDGET_EXHAUSTED|LIMIT_REACHED/.test(code)) {
+          line('담당자에게 반 사용량과 이용 한도를 확인하세요.');
+        } else if (code === 'WB_CLCO_SESSION_CLOSED') {
+          line('이용 시간 밖입니다. 수업용 AI 이용 시간을 확인하세요.');
+        } else if (/MODEL_LIST_EMPTY|MODEL_NOT_CONFIGURED/.test(code)) {
+          line('사용 가능한 모델이 없습니다. 담당자에게 모델 허용 설정을 확인하세요.');
+        } else {
+          line('연결 확인 불가입니다. 담당자에게 계정 연결과 앱 권한 확인을 요청하세요.');
+        }
+        line('자동 재시도하지 않습니다. 다시 점검하려면 ‘AI 연결 점검’ 버튼을 직접 누르세요.');
+      } else if (status === 'ok' && data?.transportChecked === true
+          && ['test', 'verified'].includes(data.audienceAuthorization)
+          && Number.isInteger(data.modelCount) && data.modelCount >= 0 && checkedAt) {
+        if (mode === 'demo') line('예제 자료');
+        line(data.audienceAuthorization === 'test'
+          ? '시험 연결 점검(test)' : '앱 권한 확인 후 점검(verified)', 'h3');
+        line('응답 모델 수 · ' + data.modelCount + '개');
+        line('점검 시각 · ' + checkedAt);
+        if (data.modelCount === 0) line('사용 가능한 모델이 없습니다. 담당자에게 모델 허용 설정을 확인하세요.');
+        line('이 점검에서는 연결만 확인했습니다. 사건 설명은 아직 실행하지 않았습니다.');
+        line('사건 설명은 보안 기록에서 해당 사건을 선택해 별도로 요청하세요.');
+      } else {
+        line('AI 연결 확인 불가. ‘AI 연결 점검’ 버튼을 직접 눌러 다시 확인하세요.');
+      }
+      return root;
+    },
+    renderExplanation({ event, explanation, checkedAt }) {
+      const root = document.createElement('div');
+      if (explanation?.status === 'ok' && event?.id
+          && typeof explanation.data?.summary === 'string' && explanation.data.summary.trim()) {
+        root.setAttribute('data-student-explanation-event', event.id);
+        const title = document.createElement('h3');
+        title.textContent = '사건 ID · ' + event.id;
+        const summary = document.createElement('p');
+        summary.textContent = explanation.data.summary;
+        root.appendChild(title);
+        root.appendChild(summary);
+      } else if (explanation?.status === 'loading') {
+        root.textContent = '사건 설명 요청 중입니다.';
+      } else if (!explanation || explanation.status === 'idle') {
+        root.textContent = '아직 사건 설명을 요청하지 않았습니다.';
+      } else {
+        root.textContent = '사건 설명 확인 불가 · ' + aiFailureText(explanation.error)
+          + ' 기존 보안 기록은 그대로 유지됩니다.';
+      }
+      return root;
+    },
     renderAction() { return '학생 구현 대기: 현재 사건·조치·실제 대상·사람 확인·ACK와 원천 효과·unknown을 구분하세요.'; },
   };
+}
+
+// 제공 UI가 정리한 code와 message만 사용하고 원문 예외나 응답 객체는 표시하지 않는다.
+function aiFailureText(error) {
+  const code = typeof error?.code === 'string' && /^[A-Z][A-Z0-9_]{1,63}$/.test(error.code)
+    ? error.code : 'AI_REQUEST_UNVERIFIED';
+  const message = error?.message;
+  const safe = typeof message === 'string' && message.length <= 300 && message.trim()
+    && !/[\r\n]|https?:|bearer|password|token|api[_ -]?key|secret|[a-z0-9_-]{24,}|비밀번호|토큰/i.test(message);
+  return code + ' · ' + (safe ? message : '요청 결과를 확인할 수 없습니다.');
 }
