@@ -182,3 +182,19 @@ ALEPH SDP 엔진 사용. 제공 측은 SDP 엔진, 심판과 41종 시험을 운
 4. `node --test test/known-cve.test.mjs`로 정상 허용, 차단 범위, 만료 및 기존 판정 보존을 확인한다.
 
 실시간 연결 시 같은 createGuard 인스턴스에서 respond(alert) 후 check(request, trustedPeer, trustedAlertId)를 호출한다. 신뢰한 게이트웨이가 확인한 주소와 경보 번호가 모두 일치할 때만 기존 판정에 거부를 추가한다. 경보 시각부터 15분간 메모리에 유지하며 프로세스 종료 시 사라진다. 실습은 로컬 판정기를 사용하며 운영 ALEPH SDP 엔진에 규칙을 전송하지 않는다.
+
+## TiTi Agent · 학생 작성 안내
+
+TiTi Agent는 사용자가 업무 앱 접근 판정의 이유를 확인하고 보안 사건의 근거와 AI 설명을 비교하는 케셰브 실습 앱입니다. 보호 현황에서 기기·세션·알림과 설치 패키지 조회 상태를 확인합니다. 보안 기록에서는 조치 제안, 사용자 확인, 서버 접수와 실제 효과를 구분합니다.
+
+Windows PowerShell 5.1, Node.js 24.19.0, 시작 틀 0.2.22를 기준으로 합니다. 브라우저의 학생 화면(`on-client/student/extension.mjs`)은 제공 화면이 전달한 값을 표시합니다. 로컬 서버(`on-client/src/server.mjs`)가 접근 제어·XDR 연동과 AI 게이트웨이 요청을 담당합니다.
+
+저장소 최상위에서 PowerShell을 열고 Node.js 버전을 확인한 뒤 예제를 실행합니다.
+
+```powershell
+Set-Location .\on-client
+node --version
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\start-alekov.ps1 -Demo
+```
+
+[로컬 앱](http://127.0.0.1:5189/)에서 ‘예제 데이터(demo) · 실제 연결 아님’을 확인합니다. 실행 창에서 Ctrl+C로 종료합니다. [학생 실행 설명서와 구성도](docs/STUDENT_RUNBOOK.md)에 환경 준비, 일반 실행, 장애 복구와 확인 범위를 정리했습니다.
