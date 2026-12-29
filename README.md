@@ -164,6 +164,15 @@ ALEPH SDP 엔진 사용. 제공 측은 SDP 엔진, 심판과 41종 시험을 운
 - 다른 계정 자료와 원본 DB 접근, 운영 회수 집행, B 복원은 화면에서 실행하지 않습니다. 별도 시험 시 해당 행의 기대값과 실제 API 상태, 요청 ID와 UTC 시각을 같은 열 순서로 별도 비공개 기록합니다. 통신 실패는 응답 확인 실패, 실행 근거가 없는 항목은 미실행입니다. 이 화면에서 실행한 심판 시험은 0종이며 41종은 모두 미실행입니다. 실제 심판 기록과 12단계 판정이 있어야 총공세 결과를 판단합니다.
 - 로컬 전용 bundle-notes.json에 explanation 세 줄과 blockedAt을 넣고 깨끗한 저장점에서 `npm run bundle`을 실행합니다. 제출 묶음의 배포 버전과 검사 커밋이 다르면 해당 배포를 확인하고 다시 생성합니다. 자기 점검은 심판 결과와 별개입니다.
 
+## 보너스 xdr-04 저장점 — 서비스·예약 작업·시작 폴더 감시
+
+1. 저장소 루트에서 `node xdr/persistence/read-alerts.mjs`로 시각·출발 주소·가상 계정·수준·설명만 확인한다. 원본 경보는 수정하지 않는다.
+2. `npm run xdr:run -- persistence`로 `xdr/persistence/result.json`을 갱신한다. [서비스 T1543](https://attack.mitre.org/techniques/T1543/), [예약 작업 T1053](https://attack.mitre.org/techniques/T1053/), [시작 폴더 T1547.001](https://attack.mitre.org/techniques/T1547/001/)을 참고했다. 별도 자산 목록이 없어 경보 설명에 명시된 평소 목록 이탈 및 변경 단서를 사용한다. 0.85 이상은 차단 후보, 0.5 이상 0.85 미만은 알림, 나머지는 기록이다.
+3. `node xdr/persistence/respond.mjs`는 경보 시각 순으로 로컬 판정기를 시험한다. 차단과 알림만 `xdr/alerts.log`에 한 줄씩 추가한다. 로그는 Git 추적에서 제외한다.
+4. `node --test test/persistence.test.mjs`로 정상 대조군과 만료를 확인한다. 대조군은 설명을 바탕으로 직접 분류했다. 공식 정답과 운영 집행은 미확인이다.
+
+연결할 때는 같은 `createGuard()` 인스턴스로 수집기의 `await guard.respond(alert)` 후 `await guard.check(request, trustedPeer, trustedAgent)`를 호출한다. 게이트웨이가 검증한 출발 IP와 PC의 고유한 에이전트 이름을 함께 사용한다. 브라우저 입력을 신뢰하지 않는다. 응답의 `base`는 기존 판정, `rule`은 추가 규칙, `decision`은 최종 판정이다. 근거 번호가 있는 규칙은 경보 시각부터 15분 동안만 메모리에 유지한다. 식별 정보가 부정확하면 자동 격리에 사용하지 않는다.
+
 ## 보너스 xdr-02 저장점 — 웹 주입 공격을 잡아 냅니다
 
 - `node xdr/web-injection/read-alerts.mjs`는 원본 26건에서 시각·출발 주소·가상 계정·수준·설명만 26줄로 출력합니다. 계정 누락이나 허용 범위 밖 설명은 null입니다. 원본 URL을 출력하지 않습니다.
